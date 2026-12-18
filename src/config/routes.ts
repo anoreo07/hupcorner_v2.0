@@ -8,6 +8,7 @@ export const routes = {
   feedback: '/feedback',
   uploadGuide: '/upload-guide',
   privacy: '/privacy',
+  dataDeletion: '/data-deletion',
   terms: '/terms',
   admin: {
     login: '/admin/login',

@@ -147,6 +147,18 @@ export function LoginForm() {
           Đăng ký ngay
         </Link>
       </p>
+
+      <p className="text-center font-sans text-caption text-ink-lighter pt-2 border-t border-ink/15">
+        Khi đăng nhập, bạn đồng ý với{' '}
+        <Link href="/privacy" className="underline hover:text-ink transition-colors">
+          Chính sách bảo mật
+        </Link>{' '}
+        và{' '}
+        <Link href="/data-deletion" className="underline hover:text-ink transition-colors">
+          Hướng dẫn xóa dữ liệu
+        </Link>
+        .
+      </p>
     </form>
   );
 }
