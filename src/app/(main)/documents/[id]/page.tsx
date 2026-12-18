@@ -11,7 +11,13 @@ export const dynamic = 'force-dynamic';
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const document = await getDocumentById(id);
-  if (!document || document.status !== 'APPROVED') return metaObject('Document not found');
+  if (!document) return metaObject('Document not found');
+  if (document.status !== 'APPROVED') {
+    const session = await getServerSession(authOptions);
+    if (!session || !isAdminRole((session.user as any)?.role)) {
+      return metaObject('Document not found');
+    }
+  }
   return metaObject(document.title);
 }
 

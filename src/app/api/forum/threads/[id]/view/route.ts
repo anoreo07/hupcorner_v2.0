@@ -13,11 +13,32 @@ export async function POST(
 
   try {
     const supabaseAdmin = getSupabaseAdmin() as any;
-    const { error } = await supabaseAdmin.rpc('increment_thread_view', { thread_id: threadId });
-    if (error) {
-      console.error('Increment thread view error:', error);
-      return NextResponse.json({ error: 'Failed to increment view' }, { status: 500 });
+    const { error: rpcError } = await supabaseAdmin.rpc('increment_thread_view', { thread_id: threadId });
+
+    if (rpcError) {
+      const { data: current } = await supabaseAdmin
+        .from('forum_threads')
+        .select('view_count')
+        .eq('id', threadId)
+        .maybeSingle();
+
+      if (!current) {
+        return NextResponse.json({ error: 'Thread not found' }, { status: 404 });
+      }
+
+      const nextCount = (current.view_count || 0) + 1;
+      const { error: updateError } = await supabaseAdmin
+        .from('forum_threads')
+        .update({ view_count: nextCount })
+        .eq('id', threadId);
+
+      if (updateError) {
+        console.error('Fallback increment thread view error:', updateError);
+        return NextResponse.json({ error: 'Failed to increment view' }, { status: 500 });
+      }
+      return NextResponse.json({ success: true, view_count: nextCount });
     }
+
     return NextResponse.json({ success: true });
   } catch {
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

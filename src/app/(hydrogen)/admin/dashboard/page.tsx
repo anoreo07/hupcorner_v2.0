@@ -159,7 +159,7 @@ export default function AdminDashboardPage() {
                     <td className="table-cell font-mono text-meta">{new Date(doc.created_at).toLocaleDateString('vi-VN')}</td>
                     <td className="table-cell text-right pr-6">
                       <div className="flex items-center justify-end gap-2">
-                        <Link href={`/documents/${doc.id}`} className="p-2 text-ink-lighter hover:text-ink transition-colors duration-200"><Eye size={16} strokeWidth={1.5} /></Link>
+                        <Link href={`/documents/${doc.id}`} title="Xem tài liệu" aria-label="Xem tài liệu" className="p-2 text-ink-lighter hover:text-ink transition-colors duration-200"><Eye size={16} strokeWidth={1.5} /></Link>
                         {doc.status === 'PENDING' && (
                           <>
                             <button onClick={() => handleApprove(doc.id)} disabled={actionId === doc.id} className="p-2 text-ink hover:text-red transition-colors duration-200 disabled:opacity-30"><Check size={16} strokeWidth={1.5} /></button>

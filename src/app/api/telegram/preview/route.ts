@@ -28,12 +28,12 @@ export async function GET(request: NextRequest) {
       'Content-Length': buffer.length.toString(),
       'Content-Disposition': buildContentDisposition('preview', allowInline),
       'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'SAMEORIGIN',
       'Cache-Control': 'public, max-age=3600',
     };
 
-    if (allowInline) {
-      headers['Content-Security-Policy'] =
-        "sandbox; default-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'unsafe-inline'";
+    if (allowInline && contentType === 'text/plain') {
+      headers['Content-Security-Policy'] = "default-src 'none'";
     }
 
     return new NextResponse(new Uint8Array(buffer), { status: 200, headers });

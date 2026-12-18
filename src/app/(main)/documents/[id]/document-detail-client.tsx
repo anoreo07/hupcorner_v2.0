@@ -33,6 +33,10 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
   const [zoom, setZoom] = useState(1);
   const [downloading, setDownloading] = useState(false);
   const [loadingPreview, setLoadingPreview] = useState(true);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [chunkedBlobUrl, setChunkedBlobUrl] = useState<string | null>(null);
+  const [clientOrigin, setClientOrigin] = useState('');
+  const [viewCount, setViewCount] = useState(document.view_count || 0);
   const [isMaximized, setIsMaximized] = useState(false);
   const [bookmarked, setBookmarked] = useState(false);
   const [feedbackRating, setFeedbackRating] = useState(0);
@@ -43,17 +47,103 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
   const [loginAction, setLoginAction] = useState('');
   const lastIncrementedId = useRef<string | null>(null);
 
+  const fileNameLower = (document.file_name || '').toLowerCase();
+  const isPdf = fileNameLower.endsWith('.pdf') || document.mime_type === 'application/pdf';
+  const isImage =
+    /\.(jpg|jpeg|png|webp|gif)$/i.test(fileNameLower) ||
+    Boolean(document.mime_type?.startsWith('image/'));
+  const isDocx =
+    fileNameLower.endsWith('.docx') ||
+    document.mime_type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  const isOffice =
+    /\.(docx|doc|pptx|ppt|xlsx|xls)$/i.test(fileNameLower) ||
+    Boolean(document.mime_type?.includes('officedocument')) ||
+    Boolean(document.mime_type?.includes('msword'));
+  const isZipFile =
+    document.mime_type === 'application/zip' || fileNameLower.endsWith('.zip');
+  const isChunkedTelegram =
+    document.storage_provider === 'telegram' && Boolean(document.file_path?.startsWith('chunk:'));
+  const targetMime = isPdf
+    ? 'application/pdf'
+    : isImage
+    ? document.mime_type || 'image/jpeg'
+    : 'application/octet-stream';
+
+  useEffect(() => {
+    setClientOrigin(window.location.origin);
+  }, []);
+
   useEffect(() => {
     window.document.body.style.overflow = isMaximized ? 'hidden' : '';
     return () => { window.document.body.style.overflow = ''; };
   }, [isMaximized]);
 
   useEffect(() => {
+    setViewCount(document.view_count || 0);
+    setZoom(1);
+    setPreviewError(null);
+    setLoadingPreview(true);
     if (lastIncrementedId.current === document.id) return;
     lastIncrementedId.current = document.id;
-    supabase.rpc('increment_view_count', { doc_id: document.id });
+    fetch(`/api/documents/${encodeURIComponent(document.id)}/view`, { method: 'POST' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (typeof data?.view_count === 'number') {
+          setViewCount(data.view_count);
+        } else {
+          setViewCount((prev) => prev + 1);
+        }
+      })
+      .catch(() => {});
     loadReviews();
   }, [document.id]);
+
+  // For chunked Telegram files (>4MB), merge chunks client-side via /api/telegram/download-chunk
+  // to avoid Vercel's 4.5MB serverless response payload limit during preview.
+  useEffect(() => {
+    if (!isChunkedTelegram || (!isPdf && !isImage)) {
+      setChunkedBlobUrl(null);
+      return;
+    }
+
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    setLoadingPreview(true);
+    setPreviewError(null);
+
+    const loadChunkedPreview = async () => {
+      try {
+        const chunks = document.file_path.substring(6).split(',').filter(Boolean);
+        const botIndex = document.telegram_bot_index || 1;
+        const blobs = await Promise.all(
+          chunks.map(async (chunk, index) => {
+            const fileId = chunk.split('|')[0];
+            const res = await fetch(
+              `/api/telegram/download-chunk?fileId=${encodeURIComponent(fileId)}&botIndex=${botIndex}`
+            );
+            if (!res.ok) throw new Error(`Không thể tải phần ${index + 1}`);
+            return res.blob();
+          })
+        );
+        if (cancelled) return;
+        const merged = new Blob(blobs, { type: targetMime });
+        objectUrl = URL.createObjectURL(merged);
+        setChunkedBlobUrl(objectUrl);
+      } catch (err: any) {
+        if (!cancelled) {
+          setPreviewError(err?.message || 'Không thể xem trước tệp này trên trình duyệt.');
+          setLoadingPreview(false);
+        }
+      }
+    };
+
+    loadChunkedPreview();
+
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [document.id, document.file_path, document.telegram_bot_index, isChunkedTelegram, isPdf, isImage, targetMime]);
 
   useEffect(() => {
     if (!isLoggedIn) {
@@ -124,17 +214,22 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
     }
   };
 
-  const getPreviewUrl = () => {
-    const fileNameLower = (document.file_name || '').toLowerCase();
-    const isPdf = fileNameLower.endsWith('.pdf') || document.mime_type === 'application/pdf';
-    const isImage = /\.(jpg|jpeg|png|webp|gif)$/i.test(fileNameLower) || document.mime_type?.startsWith('image/');
-    const isOffice = /\.(docx|doc|pptx|ppt|xlsx|xls)$/i.test(fileNameLower) || document.mime_type?.includes('officedocument') || document.mime_type?.includes('msword');
+  const getPreviewUrl = (): string | null => {
+    if (isChunkedTelegram) {
+      if (isPdf || isImage) return chunkedBlobUrl;
+      // Chunked Office files exceed Vercel's 4.5MB single-response limit for external viewers
+      return null;
+    }
 
-    const targetMime = isPdf ? 'application/pdf' : (isImage ? (document.mime_type || 'image/jpeg') : 'application/octet-stream');
+    const botQuery = document.telegram_bot_index ? `&botIndex=${document.telegram_bot_index}` : '';
+
+    // For Telegram .docx files, use built-in sanitized mammoth HTML preview directly
+    if (document.storage_provider === 'telegram' && isDocx) {
+      return `/api/telegram/preview-word?fileId=${encodeURIComponent(document.file_path)}${botQuery}`;
+    }
+
     let rawUrl = '';
-
     if (document.storage_provider === 'telegram') {
-      const botQuery = document.telegram_bot_index ? `&botIndex=${document.telegram_bot_index}` : '';
       rawUrl = `/api/telegram/download?fileId=${encodeURIComponent(document.file_path)}&fileName=${encodeURIComponent(document.file_name || document.title)}&preview=true&mimeType=${encodeURIComponent(targetMime)}${botQuery}`;
     } else {
       const { data } = supabase.storage.from('documents').getPublicUrl(document.file_path);
@@ -142,9 +237,9 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
     }
 
     if (isOffice) {
-      const origin = typeof window !== 'undefined' ? window.location.origin : '';
-      if (origin.includes('localhost') || origin.includes('127.0.0.1')) return rawUrl;
-      const absoluteUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `${origin}${rawUrl}`;
+      if (!clientOrigin) return null;
+      if (clientOrigin.includes('localhost') || clientOrigin.includes('127.0.0.1')) return null;
+      const absoluteUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `${clientOrigin}${rawUrl}`;
       return `https://docs.google.com/gview?url=${encodeURIComponent(absoluteUrl)}&embedded=true`;
     }
 
@@ -200,9 +295,14 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
   const fileSize = document.file_size ? `${(document.file_size / (1024 * 1024)).toFixed(1)} MB` : '—';
   const fileType = document.mime_type?.includes('pdf') ? 'PDF' : (document.mime_type?.includes('word') || document.mime_type?.includes('document') ? 'DOC' : 'Khác');
   const downloadCount = document.download_count || 0;
-  const viewCount = document.view_count || 0;
   const previewUrl = getPreviewUrl();
-  const isZipFile = document.mime_type === 'application/zip' || document.file_name?.toLowerCase().endsWith('.zip');
+  const isWaitingForPreviewUrl =
+    (isChunkedTelegram && (isPdf || isImage) && !chunkedBlobUrl && !previewError) ||
+    (isOffice && !isDocx && !isChunkedTelegram && !clientOrigin);
+  const cannotPreviewInBrowser =
+    isZipFile ||
+    Boolean(previewError) ||
+    (!isWaitingForPreviewUrl && !previewUrl);
 
   return (
     <div className="arionear-container py-6 md:py-10">
@@ -232,12 +332,18 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
 
       {/* Preview Section */}
       <div className="relative bg-ink/[0.02] border border-ink/20 overflow-hidden min-h-[500px] md:min-h-[700px] flex items-center justify-center group mb-0">
-        {isZipFile ? (
+        {cannotPreviewInBrowser ? (
           <div className="flex flex-col items-center justify-center p-10 text-center">
             <FileText size={64} className="text-ink-lighter mb-6" strokeWidth={1} />
-            <h3 className="font-serif text-heading-3 font-bold text-ink mb-3">Nhiều nội dung</h3>
+            <h3 className="font-serif text-heading-3 font-bold text-ink mb-3">
+              {isZipFile ? 'Nhiều nội dung' : 'Không thể xem trực tiếp tệp này'}
+            </h3>
             <p className="text-body text-ink-lighter max-w-md mb-6">
-              Tài liệu này chứa nhiều nội dung. Bạn hãy tải về để xem nhé!
+              {previewError
+                ? previewError
+                : isZipFile
+                ? 'Tài liệu này chứa nhiều nội dung. Bạn hãy tải về để xem nhé!'
+                : 'Định dạng hoặc dung lượng tệp này không hỗ trợ xem trực tiếp trên trình duyệt. Hãy tải về máy để xem đầy đủ nhé!'}
             </p>
             <button
               onClick={handleDownload}
@@ -250,23 +356,40 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
           </div>
         ) : (
           <>
-            {loadingPreview && (
+            {(loadingPreview || isWaitingForPreviewUrl) && (
               <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-paper/80">
                 <div className="w-8 h-8 border-2 border-ink/10 border-t-ink animate-spin mb-4" />
-                <p className="font-mono text-meta uppercase tracking-[0.15em] text-ink-lighter">Đang tải...</p>
+                <p className="font-mono text-meta uppercase tracking-[0.15em] text-ink-lighter">
+                  {isChunkedTelegram ? 'Đang tải và ghép tệp xem trước...' : 'Đang tải...'}
+                </p>
               </div>
             )}
-            <div
-              className="transition-transform duration-300 ease-out flex justify-center w-full h-full"
-              style={{ transform: `scale(${zoom})` }}
-            >
-              <iframe
-                src={previewUrl}
-                className="w-full h-[500px] md:h-[700px] border-none bg-white"
-                title={document.title}
-                onLoad={() => setLoadingPreview(false)}
-              />
-            </div>
+            {previewUrl && (
+              <div
+                className="transition-transform duration-300 ease-out flex justify-center w-full h-full"
+                style={{ transform: `scale(${zoom})` }}
+              >
+                {isImage ? (
+                  <img
+                    src={previewUrl}
+                    alt={document.title}
+                    className="max-w-full max-h-[700px] object-contain bg-white"
+                    onLoad={() => setLoadingPreview(false)}
+                    onError={() => {
+                      setPreviewError('Không thể tải ảnh xem trước.');
+                      setLoadingPreview(false);
+                    }}
+                  />
+                ) : (
+                  <iframe
+                    src={previewUrl}
+                    className="w-full h-[500px] md:h-[700px] border-none bg-white"
+                    title={document.title}
+                    onLoad={() => setLoadingPreview(false)}
+                  />
+                )}
+              </div>
+            )}
           </>
         )}
       </div>
@@ -515,8 +638,14 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
               </div>
               <button onClick={() => setIsMaximized(false)} className="text-paper/60 hover:text-paper"><X size={20} strokeWidth={1.5} /></button>
             </div>
-            <div className="flex-1 bg-paper">
-              <iframe src={previewUrl} className="w-full h-full border-none" title={document.title} />
+            <div className="flex-1 bg-paper flex items-center justify-center overflow-auto">
+              {previewUrl ? (
+                isImage ? (
+                  <img src={previewUrl} alt={document.title} className="max-w-full max-h-full object-contain" />
+                ) : (
+                  <iframe src={previewUrl} className="w-full h-full border-none" title={document.title} />
+                )
+              ) : null}
             </div>
           </motion.div>
         )}
