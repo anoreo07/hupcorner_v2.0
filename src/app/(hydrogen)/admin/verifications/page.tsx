@@ -15,9 +15,19 @@ import {
   Mail,
   IdCard,
   Calendar,
+  ExternalLink,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import dayjs from 'dayjs';
+
+function resolveStudentCardUrl(raw?: string | null): string | null {
+  if (!raw) return null;
+  if (raw.startsWith('storage:')) {
+    const path = raw.slice('storage:'.length);
+    return `/api/admin/verifications/card?path=${encodeURIComponent(path)}`;
+  }
+  return raw;
+}
 
 interface Verification {
   id: string;
@@ -265,33 +275,52 @@ export default function AdminVerificationsPage() {
                       </div>
                     </div>
 
-                    {v.id_card_image && (
-                      <div className="mt-4">
-                        <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-lighter mb-2">
-                          Ảnh thẻ sinh viên (nhấn để phóng to)
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPreviewCard({
-                              url: v.id_card_image!,
-                              name: displayName,
-                              studentId: v.student_id || '—',
-                            })
-                          }
-                          className="relative group border-2 border-ink overflow-hidden inline-block bg-paper-light"
-                        >
-                          <img
-                            src={v.id_card_image}
-                            alt={`Thẻ sinh viên của ${displayName}`}
-                            className="w-56 h-36 object-cover"
-                          />
-                          <span className="absolute inset-0 bg-ink/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5 text-paper font-mono text-meta uppercase tracking-[0.12em]">
-                            <ZoomIn size={15} /> Xem lớn
-                          </span>
-                        </button>
-                      </div>
-                    )}
+                    {(() => {
+                      const cardSrc = resolveStudentCardUrl(v.id_card_image);
+                      if (!cardSrc) return null;
+                      return (
+                        <div className="mt-4">
+                          <div className="flex items-center justify-between gap-2 mb-2">
+                            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-lighter">
+                              Ảnh thẻ sinh viên đầy đủ (nhấn để phóng to toàn màn hình)
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewCard({
+                                  url: cardSrc,
+                                  name: displayName,
+                                  studentId: v.student_id || '—',
+                                })
+                              }
+                              className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-red hover:underline"
+                            >
+                              <ZoomIn size={12} /> Phóng to
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewCard({
+                                url: cardSrc,
+                                name: displayName,
+                                studentId: v.student_id || '—',
+                              })
+                            }
+                            className="relative group border-2 border-ink bg-paper-light w-full max-w-lg overflow-hidden block"
+                          >
+                            <img
+                              src={cardSrc}
+                              alt={`Thẻ sinh viên của ${displayName}`}
+                              className="w-full max-h-[340px] object-contain bg-paper-light"
+                            />
+                            <span className="absolute bottom-2 right-2 bg-ink/85 text-paper px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.12em] inline-flex items-center gap-1 opacity-90 group-hover:bg-red transition-colors">
+                              <ZoomIn size={12} /> Xem đầy đủ
+                            </span>
+                          </button>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {isPending && (
@@ -332,30 +361,40 @@ export default function AdminVerificationsPage() {
           aria-label="Xem ảnh thẻ sinh viên"
         >
           <div
-            className="w-full max-w-2xl border-2 border-ink bg-paper shadow-[8px_8px_0px_0px_#111]"
+            className="w-full max-w-4xl border-2 border-ink bg-paper shadow-[8px_8px_0px_0px_#111]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-4 border-b border-ink bg-paper-light flex items-center justify-between gap-4">
               <div>
-                <p className="label-red">ẢNH THẺ SINH VIÊN</p>
+                <p className="label-red">ẢNH THẺ SINH VIÊN ĐẦY ĐỦ</p>
                 <p className="font-serif font-bold text-ink mt-0.5">
                   {previewCard.name} &bull; MSSV: {previewCard.studentId}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setPreviewCard(null)}
-                className="w-8 h-8 border border-ink flex items-center justify-center text-ink hover:bg-ink hover:text-paper transition-colors"
-                aria-label="Đóng"
-              >
-                <X size={16} />
-              </button>
+              <div className="flex items-center gap-2">
+                <a
+                  href={previewCard.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-ink bg-paper font-mono text-[10px] uppercase tracking-[0.12em] text-ink hover:bg-ink hover:text-paper transition-colors"
+                >
+                  <ExternalLink size={12} /> Mở tab mới
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewCard(null)}
+                  className="w-8 h-8 border border-ink flex items-center justify-center text-ink hover:bg-ink hover:text-paper transition-colors"
+                  aria-label="Đóng"
+                >
+                  <X size={16} />
+                </button>
+              </div>
             </div>
-            <div className="p-6 bg-paper-light flex items-center justify-center max-h-[75vh] overflow-auto">
+            <div className="p-4 md:p-6 bg-paper-light flex items-center justify-center max-h-[82vh] overflow-auto">
               <img
                 src={previewCard.url}
                 alt={`Thẻ sinh viên ${previewCard.name}`}
-                className="max-w-full max-h-[65vh] object-contain border border-ink"
+                className="max-w-full max-h-[75vh] object-contain border border-ink bg-paper"
               />
             </div>
           </div>

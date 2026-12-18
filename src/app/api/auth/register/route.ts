@@ -2,6 +2,15 @@ import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 
+const ALLOWED_CARD_MIME_TO_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
+
+const MAX_CARD_FILE_SIZE = 5 * 1024 * 1024;
+
 function db() {
   return getSupabaseAdmin().from('users') as any;
 }
@@ -18,13 +27,49 @@ function isSafeHttpUrl(url: unknown): boolean {
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const rawEmail = body?.email;
-    const password = body?.password;
-    const rawName = body?.name;
-    const rawUsername = body?.username;
-    const rawDescription = body?.description;
-    const verification = body?.verification;
+    const contentType = request.headers.get('content-type') || '';
+
+    let rawEmail: unknown;
+    let password: unknown;
+    let rawName: unknown;
+    let rawUsername: unknown;
+    let rawDescription: unknown;
+    let wantsVerification = false;
+    let verFullName = '';
+    let verStudentId = '';
+    let verCardUrl: string | null = null;
+    let verCardFile: File | null = null;
+
+    if (contentType.includes('multipart/form-data')) {
+      const formData = await request.formData();
+      rawEmail = formData.get('email');
+      password = formData.get('password');
+      rawName = formData.get('name');
+      rawUsername = formData.get('username');
+      rawDescription = formData.get('description');
+      wantsVerification = formData.get('is_pharmacy_student') === 'true';
+      verFullName = String(formData.get('student_full_name') || '').trim();
+      verStudentId = String(formData.get('student_id') || '').trim();
+      const uploaded = formData.get('student_card_file');
+      if (uploaded instanceof File && uploaded.size > 0) {
+        verCardFile = uploaded;
+      }
+    } else {
+      const body = await request.json();
+      rawEmail = body?.email;
+      password = body?.password;
+      rawName = body?.name;
+      rawUsername = body?.username;
+      rawDescription = body?.description;
+      if (body?.verification && typeof body.verification === 'object') {
+        wantsVerification = true;
+        verFullName = typeof body.verification.full_name === 'string' ? body.verification.full_name.trim() : '';
+        verStudentId = typeof body.verification.student_id === 'string' ? body.verification.student_id.trim() : '';
+        if (isSafeHttpUrl(body.verification.id_card_image)) {
+          verCardUrl = String(body.verification.id_card_image).trim();
+        }
+      }
+    }
 
     if (
       typeof rawEmail !== 'string' ||
@@ -65,6 +110,32 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Username chỉ được chứa chữ cái, số và dấu gạch dưới' }, { status: 400 });
     }
 
+    // Validate student card file BEFORE creating user account
+    if (wantsVerification) {
+      if (!verStudentId) {
+        return NextResponse.json({ error: 'Vui lòng nhập mã sinh viên' }, { status: 400 });
+      }
+      if (verCardFile) {
+        if (!ALLOWED_CARD_MIME_TO_EXT[verCardFile.type]) {
+          return NextResponse.json(
+            { error: 'Ảnh thẻ sinh viên chỉ hỗ trợ định dạng JPG, PNG, WEBP hoặc GIF' },
+            { status: 400 }
+          );
+        }
+        if (verCardFile.size > MAX_CARD_FILE_SIZE) {
+          return NextResponse.json(
+            { error: 'Ảnh thẻ sinh viên tối đa 5MB' },
+            { status: 400 }
+          );
+        }
+      } else if (!verCardUrl) {
+        return NextResponse.json(
+          { error: 'Vui lòng tải lên ảnh thẻ sinh viên để admin xét duyệt' },
+          { status: 400 }
+        );
+      }
+    }
+
     const { data: existingEmail } = await db()
       .select('id')
       .ilike('email', email)
@@ -103,25 +174,58 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Không thể tạo tài khoản' }, { status: 500 });
     }
 
-    // Optional atomic student verification submission during registration
-    if (verification && typeof verification === 'object') {
-      const fullName = typeof verification.full_name === 'string' ? verification.full_name.trim() : name;
-      const studentId = typeof verification.student_id === 'string' ? verification.student_id.trim() : '';
-      const idCardImage = isSafeHttpUrl(verification.id_card_image)
-        ? String(verification.id_card_image).trim()
-        : null;
+    // Upload student ID card & insert verification record
+    if (wantsVerification) {
+      const supabase = getSupabaseAdmin();
+      let storedCardRef: string | null = verCardUrl;
 
-      if (studentId) {
-        const supabase = getSupabaseAdmin();
-        const { error: verError } = await (supabase.from('student_verifications') as any).insert({
-          user_id: user.id,
-          full_name: fullName || name,
-          student_id: studentId,
-          id_card_image: idCardImage,
-        });
-        if (verError) {
-          console.error('Student verification insert error during registration:', verError);
+      if (verCardFile) {
+        const bucketName = 'student-cards';
+        const { data: bucket } = await supabase.storage.getBucket(bucketName);
+        if (!bucket) {
+          const { error: bucketError } = await supabase.storage.createBucket(bucketName, {
+            public: false,
+            allowedMimeTypes: Object.keys(ALLOWED_CARD_MIME_TO_EXT),
+            fileSizeLimit: MAX_CARD_FILE_SIZE,
+          });
+          if (bucketError && !String(bucketError.message).toLowerCase().includes('already exists')) {
+            console.error('Create student-cards bucket error:', bucketError);
+          }
         }
+
+        const safeExt = ALLOWED_CARD_MIME_TO_EXT[verCardFile.type] || 'jpg';
+        const storagePath = `${user.id}/card-${Date.now()}.${safeExt}`;
+        const fileBuffer = Buffer.from(await verCardFile.arrayBuffer());
+
+        const { error: uploadError } = await supabase.storage
+          .from(bucketName)
+          .upload(storagePath, fileBuffer, {
+            upsert: true,
+            contentType: verCardFile.type,
+          });
+
+        if (uploadError) {
+          console.error('Upload student card error:', uploadError);
+          // Roll back created user so user can retry cleanly without hitting 409
+          await db().delete().eq('id', user.id);
+          return NextResponse.json(
+            { error: 'Không thể tải ảnh thẻ sinh viên lên. Vui lòng thử lại.' },
+            { status: 500 }
+          );
+        }
+
+        storedCardRef = `storage:${storagePath}`;
+      }
+
+      const { error: verError } = await (supabase.from('student_verifications') as any).insert({
+        user_id: user.id,
+        full_name: verFullName || name,
+        student_id: verStudentId,
+        id_card_image: storedCardRef,
+      });
+
+      if (verError) {
+        console.error('Student verification insert error during registration:', verError);
       }
     }
 
