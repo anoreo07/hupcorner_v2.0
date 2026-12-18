@@ -5,7 +5,7 @@ import { Mail, Trash2, Clock, ShieldCheck, ExternalLink, ArrowLeft, CheckCircle2
 export const metadata = metaObject('Hướng dẫn xóa dữ liệu người dùng');
 
 const LAST_UPDATED = '18/12/2026';
-const SUPPORT_EMAIL = 'anoreo.dev@gmail.com';
+const SUPPORT_EMAIL = 'hupcorner.team@gmail.com';
 const MAILTO_LINK = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('[Yêu cầu xóa dữ liệu] - <Email tài khoản của bạn>')}&body=${encodeURIComponent(
   'Xin chào Ban quản trị HUP Corner,\n\nTôi muốn yêu cầu xóa toàn bộ tài khoản và dữ liệu cá nhân liên kết với email: <Nhập email tài khoản của bạn tại đây>.\n\nXin cảm ơn.'
 )}`;

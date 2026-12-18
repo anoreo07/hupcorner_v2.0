@@ -49,11 +49,15 @@ export default function FeedbackClient() {
     }
     setSubmitting(true);
     try {
+      const resolvedUserName = isLoggedIn
+        ? (form.is_anonymous ? undefined : (currentUser?.name || currentUser?.username || undefined))
+        : (form.is_anonymous ? undefined : (form.user_name.trim() || undefined));
+
       await submitSiteReview({
         rating: form.rating,
         title: form.title.trim(),
         content: form.content.trim(),
-        user_name: form.user_name.trim() || undefined,
+        user_name: resolvedUserName,
         is_anonymous: form.is_anonymous,
       });
       toast.success('Đã gửi đánh giá!');
@@ -166,26 +170,65 @@ export default function FeedbackClient() {
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label className="font-mono text-meta uppercase tracking-[0.15em] text-ink-lighter">Tên (không bắt buộc)</label>
-              <input
-                type="text"
-                value={form.user_name}
-                onChange={(e) => setForm((f) => ({ ...f, user_name: e.target.value }))}
-                className="input-field"
-                placeholder="Tên của bạn"
-              />
-            </div>
+            {isLoggedIn ? (
+              <div className="space-y-2.5">
+                <p className="font-mono text-meta uppercase tracking-[0.15em] text-ink-lighter">
+                  Chế độ hiển thị
+                </p>
+                <div className="flex flex-col gap-2.5">
+                  <label className="flex items-center gap-3 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="feedback-visibility"
+                      checked={!form.is_anonymous}
+                      onChange={() => setForm((f) => ({ ...f, is_anonymous: false }))}
+                      className="w-4 h-4 accent-ink"
+                    />
+                    <span className="font-sans text-body-sm text-ink">
+                      Hiển thị tên:{' '}
+                      <strong className="font-medium">
+                        {currentUser?.name || currentUser?.username || 'Sinh viên HUP'}
+                      </strong>
+                    </span>
+                  </label>
+                  <label className="flex items-center gap-3 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="feedback-visibility"
+                      checked={form.is_anonymous}
+                      onChange={() => setForm((f) => ({ ...f, is_anonymous: true }))}
+                      className="w-4 h-4 accent-ink"
+                    />
+                    <span className="font-sans text-body-sm text-ink">
+                      Gửi ẩn danh
+                    </span>
+                  </label>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="space-y-1.5">
+                  <label className="font-mono text-meta uppercase tracking-[0.15em] text-ink-lighter">Tên (không bắt buộc)</label>
+                  <input
+                    type="text"
+                    value={form.user_name}
+                    onChange={(e) => setForm((f) => ({ ...f, user_name: e.target.value }))}
+                    className="input-field"
+                    placeholder="Tên của bạn"
+                  />
+                </div>
 
-            <label className="flex items-center gap-3">
-              <input
-                type="checkbox"
-                checked={form.is_anonymous}
-                onChange={(e) => setForm((f) => ({ ...f, is_anonymous: e.target.checked }))}
-                className="w-4 h-4 border border-ink"
-              />
-              <span className="font-mono text-meta uppercase tracking-[0.15em] text-ink-lighter">Gửi ẩn danh</span>
-            </label>
+                <label className="flex items-center gap-3">
+                  <input
+                    type="checkbox"
+                    checked={form.is_anonymous}
+                    onChange={(e) => setForm((f) => ({ ...f, is_anonymous: e.target.checked }))}
+                    className="w-4 h-4 border border-ink"
+                  />
+                  <span className="font-mono text-meta uppercase tracking-[0.15em] text-ink-lighter">Gửi ẩn danh</span>
+                </label>
+              </>
+            )}
 
             <button
               type="submit"

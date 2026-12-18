@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { headers } from 'next/headers';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/app/api/auth/[...nextauth]/auth-options';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 
 const SAFE_REVIEW_COLUMNS = 'id, rating, title, content, user_name, is_anonymous, created_at';
@@ -77,10 +79,18 @@ export async function POST(request: Request) {
 
     const title = typeof rawTitle === 'string' ? rawTitle.trim() : '';
     const content = typeof rawContent === 'string' ? rawContent.trim() : '';
-    const userName =
-      !isAnonymous && typeof rawUserName === 'string' && rawUserName.trim()
-        ? rawUserName.trim().slice(0, 100)
-        : null;
+    const session = await getServerSession(authOptions);
+    const sessionUser = session?.user as any;
+    const sessionDisplayName =
+      sessionUser?.name || sessionUser?.username || null;
+
+    const userName = isAnonymous
+      ? null
+      : sessionDisplayName && !isDocumentReview
+      ? sessionDisplayName.trim().slice(0, 100)
+      : typeof rawUserName === 'string' && rawUserName.trim()
+      ? rawUserName.trim().slice(0, 100)
+      : null;
 
     if (!title || !content) {
       return NextResponse.json({ error: 'Vui lòng điền đầy đủ tiêu đề và nội dung' }, { status: 400 });

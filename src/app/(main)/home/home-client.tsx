@@ -95,7 +95,7 @@ export default function HomePageClient({
             </div>
 
             {/* Right: Top Uploaders Leaderboard beside Featured Documents */}
-            <aside className="lg:col-span-4 lg:sticky lg:top-28 self-start">
+            <aside className="lg:col-span-4 self-start">
               <TopUploadersLeaderboard uploaders={topUploaders} />
             </aside>
           </div>

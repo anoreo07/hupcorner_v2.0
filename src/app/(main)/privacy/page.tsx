@@ -148,10 +148,10 @@ export default function PrivacyPolicyPage() {
               <p className="text-body text-ink-light leading-relaxed mb-5">
                 Để gửi yêu cầu xóa dữ liệu, vui lòng liên hệ trực tiếp qua email{' '}
                 <a
-                  href="mailto:anoreo.dev@gmail.com"
+                  href="mailto:hupcorner.team@gmail.com"
                   className="font-mono text-body-sm text-red underline hover:text-ink transition-colors"
                 >
-                  anoreo.dev@gmail.com
+                  hupcorner.team@gmail.com
                 </a>{' '}
                 hoặc xem hướng dẫn chi tiết từng bước tại trang Hướng dẫn xóa dữ liệu người dùng.
               </p>
@@ -172,10 +172,10 @@ export default function PrivacyPolicyPage() {
               <p className="text-body text-ink-light leading-relaxed">
                 Nếu bạn có bất kỳ câu hỏi, góp ý hoặc yêu cầu nào liên quan đến Chính sách bảo mật này, vui lòng liên hệ quản trị viên <strong>HUP Corner</strong> qua email:{' '}
                 <a
-                  href="mailto:anoreo.dev@gmail.com"
+                  href="mailto:hupcorner.team@gmail.com"
                   className="font-mono text-body-sm text-red underline hover:text-ink transition-colors"
                 >
-                  anoreo.dev@gmail.com
+                  hupcorner.team@gmail.com
                 </a>.
               </p>
               <p className="text-body-sm text-ink-lighter mt-3">
@@ -211,8 +211,8 @@ export default function PrivacyPolicyPage() {
                 <div>
                   <dt className="font-mono text-meta uppercase tracking-[0.14em] text-ink-lighter">Liên hệ &amp; Xóa dữ liệu</dt>
                   <dd className="mt-0.5">
-                    <a href="mailto:anoreo.dev@gmail.com" className="font-mono text-xs text-red hover:underline">
-                      anoreo.dev@gmail.com
+                    <a href="mailto:hupcorner.team@gmail.com" className="font-mono text-xs text-red hover:underline">
+                      hupcorner.team@gmail.com
                     </a>
                   </dd>
                 </div>
