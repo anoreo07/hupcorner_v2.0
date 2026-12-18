@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getAuthToken } from '@/lib/auth-token';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { isAdminRole } from '@/lib/auth-helpers';
+import { createUserNotification } from '@/lib/notifications';
 
 export async function POST(req: NextRequest) {
   try {
@@ -23,6 +24,16 @@ export async function POST(req: NextRequest) {
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     if (!data) return NextResponse.json({ error: 'Document not found' }, { status: 404 });
+
+    if (data.user_id) {
+      await createUserNotification({
+        userId: data.user_id,
+        type: 'DOCUMENT_APPROVED',
+        title: 'Tài liệu của bạn đã được phê duyệt',
+        message: `Tài liệu "${data.title}" đã được Admin duyệt và hiển thị công khai trên HUP Corner.`,
+        link: `/documents/${data.id}`,
+      });
+    }
 
     return NextResponse.json(data);
   } catch {

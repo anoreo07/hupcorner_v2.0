@@ -225,7 +225,9 @@ export function RegisterForm() {
       }
 
       if (role === 'PHARMACY_STUDENT') {
-        toast.success('Tài khoản đã tạo! Yêu cầu xác nhận sinh viên Dược đã gửi tới admin để duyệt.');
+        try {
+          sessionStorage.setItem('hup_corner_pending_pharmacy_notice', '1');
+        } catch {}
       }
 
       router.push('/home');
@@ -587,8 +589,22 @@ export function RegisterForm() {
             />
           </div>
 
+          {loading && (
+            <div className="border-2 border-ink bg-paper-light p-4 flex items-start gap-3">
+              <Loader2 size={18} className="animate-spin text-red shrink-0 mt-0.5" />
+              <div>
+                <p className="font-serif font-bold text-body-sm text-ink">
+                  Đang tạo tài khoản &amp; gửi hồ sơ xác minh Sinh viên Dược...
+                </p>
+                <p className="font-sans text-caption text-ink-lighter mt-0.5">
+                  Vui lòng giữ nguyên trang và không chuyển hướng cho đến khi quá trình hoàn tất.
+                </p>
+              </div>
+            </div>
+          )}
+
           <div className="flex gap-3">
-            <button type="button" onClick={() => setStep(2)} className="btn-outline flex-1">
+            <button type="button" onClick={() => setStep(2)} disabled={loading} className="btn-outline flex-1 disabled:opacity-50">
               <ArrowLeft size={16} /> Quay lại
             </button>
             <button

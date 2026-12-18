@@ -5,7 +5,7 @@ import { DocumentWithMajor, Major, TopUploader } from '@/types/database';
 import { DocumentCard } from '@/components/editorial/document-card';
 import { resolveAvatarSrc } from '@/components/ui/avatar-preview-modal';
 import Link from 'next/link';
-import { ArrowRight, FileText, Trophy, Award } from 'lucide-react';
+import { ArrowRight, FileText, Trophy, Award, Bell, Clock, X } from 'lucide-react';
 
 interface HomePageClientProps {
   featuredDocuments: DocumentWithMajor[];
@@ -19,8 +19,55 @@ export default function HomePageClient({
   recentDocuments,
   topUploaders,
 }: HomePageClientProps) {
+  const [showPendingPharmacyNotice, setShowPendingPharmacyNotice] = useState(false);
+
+  useEffect(() => {
+    try {
+      const flag = sessionStorage.getItem('hup_corner_pending_pharmacy_notice');
+      if (flag === '1') {
+        sessionStorage.removeItem('hup_corner_pending_pharmacy_notice');
+        setShowPendingPharmacyNotice(true);
+      }
+    } catch {}
+  }, []);
+
   return (
     <div>
+      {/* One-time notice shown ONLY right after registering as Pharmacy Student */}
+      {showPendingPharmacyNotice && (
+        <div className="border-b-2 border-ink bg-paper-light">
+          <div className="arionear-container py-4">
+            <div className="border-2 border-ink bg-paper shadow-[5px_5px_0px_0px_#D43B2C] p-4 md:p-5 flex items-start justify-between gap-4">
+              <div className="flex items-start gap-3.5 min-w-0">
+                <div className="w-10 h-10 border border-red bg-red/10 text-red flex items-center justify-center shrink-0 mt-0.5">
+                  <Clock size={18} strokeWidth={1.75} />
+                </div>
+                <div className="min-w-0">
+                  <p className="label-red mb-1">XÁC NHẬN SINH VIÊN DƯỢC &bull; ĐANG CHỜ DUYỆT</p>
+                  <p className="font-serif font-bold text-base text-ink">
+                    Tài khoản đã được tạo thành công!
+                  </p>
+                  <p className="font-sans text-body-sm text-ink-light mt-1 leading-relaxed">
+                    Hồ sơ chứng minh Sinh viên Dược của bạn đang được gửi tới Admin xét duyệt. Trong thời gian chờ, bạn vẫn có thể sử dụng đầy đủ tính năng như sinh viên thường. Kết quả duyệt sẽ được gửi về tài khoản của bạn qua nút{' '}
+                    <span className="inline-flex items-center gap-1 font-medium text-ink">
+                      <Bell size={13} className="text-red" /> Thông báo
+                    </span>{' '}
+                    trên thanh công cụ phía trên.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPendingPharmacyNotice(false)}
+                aria-label="Đóng thông báo"
+                className="w-8 h-8 border border-ink/30 flex items-center justify-center text-ink-lighter hover:border-ink hover:text-ink shrink-0 transition-colors"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* HERO SECTION — white bg */}
       <section className="border-b border-ink">
         <div className="arionear-container py-10 md:py-16">

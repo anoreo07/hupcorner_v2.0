@@ -1,13 +1,35 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, useEffect, useRef } from 'react';
-import { Menu, Upload, User, LogOut, ChevronDown } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  Menu,
+  Upload,
+  User,
+  LogOut,
+  ChevronDown,
+  Bell,
+  Heart,
+  MessageCircle,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  Megaphone,
+  CheckCheck,
+} from 'lucide-react';
 import { useSession, signOut } from 'next-auth/react';
 import { useUploadModal } from '@/hooks/use-upload-modal';
 import { isPharmacyOrAdmin } from '@/lib/auth-helpers';
 import { resolveAvatarSrc } from '@/components/ui/avatar-preview-modal';
 import { AnimatedLogo } from './animated-logo';
+import type { UserNotification, Notification as SystemNotification } from '@/types/database';
+import dayjs from 'dayjs';
+import relativeTime from 'dayjs/plugin/relativeTime';
+import 'dayjs/locale/vi';
+
+dayjs.extend(relativeTime);
+dayjs.locale('vi');
 
 interface HeaderProps {
   onMenuToggle?: () => void;
@@ -59,25 +81,112 @@ function ActionButton({
   );
 }
 
+function getNotificationIcon(type: string) {
+  switch (type) {
+    case 'FORUM_LIKE':
+      return <Heart size={14} className="text-red fill-red shrink-0 mt-0.5" />;
+    case 'FORUM_COMMENT':
+      return <MessageCircle size={14} className="text-ink shrink-0 mt-0.5" />;
+    case 'VERIFICATION_APPROVED':
+    case 'DOCUMENT_APPROVED':
+      return <CheckCircle2 size={14} className="text-green-700 shrink-0 mt-0.5" />;
+    case 'VERIFICATION_REJECTED':
+    case 'DOCUMENT_REJECTED':
+      return <XCircle size={14} className="text-red shrink-0 mt-0.5" />;
+    case 'VERIFICATION_PENDING':
+      return <Clock size={14} className="text-red shrink-0 mt-0.5" />;
+    default:
+      return <Bell size={14} className="text-ink-lighter shrink-0 mt-0.5" />;
+  }
+}
+
 export function Header({ onMenuToggle }: HeaderProps) {
+  const router = useRouter();
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifTab, setNotifTab] = useState<'personal' | 'system'>('personal');
+  const [notifications, setNotifications] = useState<UserNotification[]>([]);
+  const [systemNotifications, setSystemNotifications] = useState<SystemNotification[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+
   const { data: session, status } = useSession();
   const { openModal } = useUploadModal();
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const notifRef = useRef<HTMLDivElement>(null);
 
   const user = session?.user as any;
   const isLoggedIn = status === 'authenticated' && user;
   const avatarSrc = resolveAvatarSrc(user?.avatar_url);
+
+  const fetchNotifications = useCallback(async () => {
+    if (!isLoggedIn) return;
+    try {
+      const res = await fetch('/api/user/notifications', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      setNotifications(Array.isArray(data.notifications) ? data.notifications : []);
+      setSystemNotifications(Array.isArray(data.systemNotifications) ? data.systemNotifications : []);
+      setUnreadCount(typeof data.unreadCount === 'number' ? data.unreadCount : 0);
+    } catch {
+      // silent
+    }
+  }, [isLoggedIn]);
+
+  useEffect(() => {
+    if (!isLoggedIn) {
+      setNotifications([]);
+      setSystemNotifications([]);
+      setUnreadCount(0);
+      return;
+    }
+    fetchNotifications();
+    const interval = setInterval(fetchNotifications, 60000);
+    return () => clearInterval(interval);
+  }, [isLoggedIn, fetchNotifications]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
         setDropdownOpen(false);
       }
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  const handleMarkAllRead = async () => {
+    if (unreadCount === 0) return;
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    setUnreadCount(0);
+    try {
+      await fetch('/api/user/notifications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ markAllRead: true }),
+      });
+    } catch {}
+  };
+
+  const handleNotificationClick = async (item: UserNotification) => {
+    if (!item.is_read) {
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
+      );
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+      fetch('/api/user/notifications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: item.id }),
+      }).catch(() => {});
+    }
+    setNotifOpen(false);
+    if (item.link) {
+      router.push(item.link);
+    }
+  };
 
   return (
     <header className="sticky top-0 z-50 border-b border-ink bg-paper">
@@ -97,8 +206,9 @@ export function Header({ onMenuToggle }: HeaderProps) {
           </Link>
         </div>
 
-        {/* Right: upload + auth */}
-        <div className="flex items-center gap-3">
+        {/* Right: borderless upload icon + notification bell + profile button */}
+        <div className="flex items-center gap-2 sm:gap-3">
+          {/* Upload icon only, no border */}
           <button
             type="button"
             onClick={() => {
@@ -112,16 +222,165 @@ export function Header({ onMenuToggle }: HeaderProps) {
                 openModal('document');
               }
             }}
-            className="flex items-center gap-2 bg-ink text-paper px-3 py-1.5 text-caption font-sans font-medium uppercase tracking-[0.08em] hover:bg-ink/90 transition-colors"
+            title="Tải lên tài liệu / bài giảng"
+            aria-label="Tải lên"
+            className="p-2 text-ink hover:text-red transition-colors"
           >
-            <Upload size={14} /> Tải lên
+            <Upload size={20} strokeWidth={1.75} />
           </button>
 
+          {/* Notification bell icon (logged-in users) */}
+          {isLoggedIn && (
+            <div className="relative" ref={notifRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !notifOpen;
+                  setNotifOpen(next);
+                  setDropdownOpen(false);
+                  if (next) fetchNotifications();
+                }}
+                title="Thông báo"
+                aria-label="Thông báo"
+                className="relative p-2 text-ink hover:text-red transition-colors"
+              >
+                <Bell size={20} strokeWidth={1.75} />
+                {unreadCount > 0 && (
+                  <span className="absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 bg-red text-paper font-mono text-[10px] font-bold flex items-center justify-center leading-none">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 top-full mt-2 w-80 sm:w-[390px] border-2 border-ink bg-paper shadow-[6px_6px_0px_0px_#111] z-50">
+                  {/* Popover header */}
+                  <div className="px-4 py-3 border-b border-ink bg-paper-light flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="label-red">THÔNG BÁO</span>
+                      {unreadCount > 0 && (
+                        <span className="px-1.5 py-0.5 bg-red text-paper font-mono text-[10px]">
+                          {unreadCount} mới
+                        </span>
+                      )}
+                    </div>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleMarkAllRead}
+                        className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.1em] text-ink-lighter hover:text-red transition-colors"
+                      >
+                        <CheckCheck size={12} /> Đọc tất cả
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Tabs: Personal vs System */}
+                  <div className="grid grid-cols-2 border-b border-ink/20 bg-paper">
+                    <button
+                      type="button"
+                      onClick={() => setNotifTab('personal')}
+                      className={`py-2 font-mono text-[10px] uppercase tracking-[0.14em] transition-colors border-b-2 ${
+                        notifTab === 'personal'
+                          ? 'border-b-red text-ink font-semibold bg-paper-light/60'
+                          : 'border-b-transparent text-ink-lighter hover:text-ink'
+                      }`}
+                    >
+                      Cá nhân ({notifications.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNotifTab('system')}
+                      className={`py-2 font-mono text-[10px] uppercase tracking-[0.14em] transition-colors border-b-2 ${
+                        notifTab === 'system'
+                          ? 'border-b-red text-ink font-semibold bg-paper-light/60'
+                          : 'border-b-transparent text-ink-lighter hover:text-ink'
+                      }`}
+                    >
+                      Hệ thống ({systemNotifications.length})
+                    </button>
+                  </div>
+
+                  {/* List */}
+                  <div className="max-h-[360px] overflow-y-auto divide-y divide-ink/15">
+                    {notifTab === 'personal' ? (
+                      notifications.length === 0 ? (
+                        <div className="py-10 px-4 text-center">
+                          <Bell size={24} className="mx-auto text-ink-lighter/35 mb-2" />
+                          <p className="font-sans text-body-sm text-ink-lighter">
+                            Chưa có thông báo nào cho tài khoản của bạn.
+                          </p>
+                        </div>
+                      ) : (
+                        notifications.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => handleNotificationClick(item)}
+                            className={`w-full text-left px-4 py-3.5 hover:bg-paper-light transition-colors flex items-start gap-3 ${
+                              !item.is_read ? 'bg-red/[0.04] border-l-2 border-l-red' : ''
+                            }`}
+                          >
+                            {getNotificationIcon(item.type)}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <p className={`font-sans text-body-sm leading-snug ${!item.is_read ? 'font-semibold text-ink' : 'text-ink-light'}`}>
+                                  {item.title}
+                                </p>
+                                {!item.is_read && (
+                                  <span className="w-2 h-2 rounded-full bg-red shrink-0 mt-1.5" />
+                                )}
+                              </div>
+                              <p className="font-sans text-caption text-ink-lighter mt-0.5 line-clamp-2">
+                                {item.message}
+                              </p>
+                              <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-ink-lighter/80 mt-1.5">
+                                {dayjs(item.created_at).fromNow()}
+                              </p>
+                            </div>
+                          </button>
+                        ))
+                      )
+                    ) : systemNotifications.length === 0 ? (
+                      <div className="py-10 px-4 text-center">
+                        <Megaphone size={24} className="mx-auto text-ink-lighter/35 mb-2" />
+                        <p className="font-sans text-body-sm text-ink-lighter">
+                          Chưa có thông báo hệ thống nào.
+                        </p>
+                      </div>
+                    ) : (
+                      systemNotifications.map((sys) => (
+                        <div key={sys.id} className="px-4 py-3.5 flex items-start gap-3">
+                          <Megaphone size={14} className="text-red shrink-0 mt-0.5" />
+                          <div className="min-w-0 flex-1">
+                            <p className="font-serif font-bold text-body-sm text-ink">{sys.title}</p>
+                            {sys.description && (
+                              <p className="font-sans text-caption text-ink-lighter mt-0.5 whitespace-pre-wrap">
+                                {sys.description}
+                              </p>
+                            )}
+                            <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-ink-lighter/80 mt-1.5">
+                              {dayjs(sys.created_at).format('DD/MM/YYYY')}
+                            </p>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Profile button (kept unchanged) */}
           {isLoggedIn ? (
             <div className="relative" ref={dropdownRef}>
               <button
                 type="button"
-                onClick={() => setDropdownOpen(!dropdownOpen)}
+                onClick={() => {
+                  setDropdownOpen(!dropdownOpen);
+                  setNotifOpen(false);
+                }}
                 className="flex items-center gap-2 border-2 border-ink px-3 py-1.5 hover:bg-ink/5 transition-colors"
               >
                 <div className="w-7 h-7 border border-ink overflow-hidden bg-ink-lighter flex items-center justify-center">

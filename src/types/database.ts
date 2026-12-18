@@ -90,6 +90,18 @@ export interface Notification {
   created_at: string;
 }
 
+export interface UserNotification {
+  id: string;
+  user_id: string;
+  type: string;
+  title: string;
+  message: string;
+  link: string | null;
+  is_read: boolean;
+  actor_name: string | null;
+  created_at: string;
+}
+
 export interface User {
   id: string;
   email: string;

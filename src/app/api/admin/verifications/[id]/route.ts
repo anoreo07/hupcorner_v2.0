@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/auth-options';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { isAdminRole, isValidUuid } from '@/lib/auth-helpers';
+import { createUserNotification } from '@/lib/notifications';
 
 export async function PUT(
   request: Request,
@@ -68,6 +69,24 @@ export async function PUT(
 
         if (roleError) throw roleError;
       }
+
+      await createUserNotification({
+        userId: verification.user_id,
+        type: 'VERIFICATION_APPROVED',
+        title: 'Xác nhận Sinh viên Dược thành công',
+        message:
+          'Chúc mừng! Hồ sơ chứng minh Sinh viên Dược của bạn đã được Admin phê duyệt. Bạn đã có thể truy cập Bài giảng video và đăng bài giảng.',
+        link: '/video-lectures',
+      });
+    } else if (status === 'REJECTED') {
+      await createUserNotification({
+        userId: verification.user_id,
+        type: 'VERIFICATION_REJECTED',
+        title: 'Yêu cầu xác nhận Sinh viên Dược chưa được duyệt',
+        message:
+          'Hồ sơ xác minh Sinh viên Dược của bạn chưa được chấp thuận. Vui lòng kiểm tra lại thông tin thẻ sinh viên hoặc liên hệ hupcorner.team@gmail.com.',
+        link: '/profile',
+      });
     }
 
     return NextResponse.json({ message: status === 'APPROVED' ? 'Đã xác nhận' : 'Đã từ chối' });

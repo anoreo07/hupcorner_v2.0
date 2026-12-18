@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/auth-options';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { isAdminRole, isValidUuid } from '@/lib/auth-helpers';
+import { createUserNotification } from '@/lib/notifications';
 
 const SAFE_AUTHOR_SELECT = 'id, name, username, avatar_url, role';
 
@@ -75,6 +76,29 @@ export async function POST(request: Request) {
     }
 
     await updateCommentCount(threadId);
+
+    // Notify thread author when someone else comments
+    try {
+      const { data: thread } = await db('forum_threads')
+        .select('user_id, title')
+        .eq('id', threadId)
+        .maybeSingle();
+
+      if (thread && thread.user_id && thread.user_id !== userId) {
+        const actorName = (session.user as any).name || (session.user as any).username || 'Một thành viên';
+        const snippet = content.length > 90 ? `${content.slice(0, 90)}…` : content;
+        await createUserNotification({
+          userId: thread.user_id,
+          type: 'FORUM_COMMENT',
+          title: `${actorName} đã bình luận bài viết của bạn`,
+          message: `"${thread.title}": ${snippet}`,
+          link: `/forum/${threadId}`,
+          actorName,
+        });
+      }
+    } catch {
+      // non-blocking
+    }
 
     return NextResponse.json(comment, { status: 201 });
   } catch {

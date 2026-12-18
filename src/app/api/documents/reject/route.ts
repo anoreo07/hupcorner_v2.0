@@ -3,6 +3,7 @@ import { getAuthToken } from '@/lib/auth-token';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { deleteMessageFromTelegram, parseTelegramFilePath } from '@/lib/telegram';
 import { isAdminRole } from '@/lib/auth-helpers';
+import { createUserNotification } from '@/lib/notifications';
 
 export async function POST(req: NextRequest) {
   try {
@@ -40,6 +41,16 @@ export async function POST(req: NextRequest) {
       .maybeSingle();
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+    if (doc.user_id) {
+      await createUserNotification({
+        userId: doc.user_id,
+        type: 'DOCUMENT_REJECTED',
+        title: 'Tài liệu chưa được phê duyệt',
+        message: `Tài liệu "${doc.title}" của bạn không đạt yêu cầu kiểm duyệt và đã bị từ chối.`,
+        link: '/profile',
+      });
+    }
 
     return NextResponse.json({ success: true, message: 'Document rejected and cleaned up', document: data });
   } catch {

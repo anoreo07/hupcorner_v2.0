@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
+import { createUserNotification } from '@/lib/notifications';
 
 const ALLOWED_CARD_MIME_TO_EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -226,6 +227,15 @@ export async function POST(request: Request) {
 
       if (verError) {
         console.error('Student verification insert error during registration:', verError);
+      } else {
+        await createUserNotification({
+          userId: user.id,
+          type: 'VERIFICATION_PENDING',
+          title: 'Hồ sơ Sinh viên Dược đang chờ duyệt',
+          message:
+            'Yêu cầu chứng minh Sinh viên Dược của bạn đã được gửi tới Admin. Trong lúc chờ duyệt, bạn vẫn có thể sử dụng đầy đủ tính năng của sinh viên thường.',
+          link: '/profile',
+        });
       }
     }
 
