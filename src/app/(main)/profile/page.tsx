@@ -3,9 +3,23 @@
 import { useState, useEffect, useRef } from 'react';
 import { useSession, signOut } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { Camera, Bookmark as BookmarkIcon, Download, Upload, AlertTriangle, Loader2, LogOut, Save } from 'lucide-react';
+import Link from 'next/link';
+import {
+  Camera,
+  Bookmark as BookmarkIcon,
+  Download,
+  Upload,
+  AlertTriangle,
+  Loader2,
+  LogOut,
+  Save,
+  Eye,
+  Clock,
+} from 'lucide-react';
 import { getCurrentUser, updateProfile, deleteAccount } from '@/lib/user';
-import type { User, Bookmark, DownloadRecord, DocumentWithMajor } from '@/types/database';
+import { AVATAR_COOLDOWN_MS } from '@/lib/auth-helpers';
+import { AvatarPreviewModal, resolveAvatarSrc } from '@/components/ui/avatar-preview-modal';
+import type { User, DocumentWithMajor } from '@/types/database';
 import dayjs from 'dayjs';
 import toast from 'react-hot-toast';
 
@@ -23,8 +37,38 @@ const roleBadgeColors: Record<string, string> = {
   ADMIN: 'bg-red-200',
 };
 
+function getAvatarCooldownInfo(avatarUpdatedAt?: string | null): {
+  isOnCooldown: boolean;
+  remainingLabel: string;
+  nextAllowedDate: string;
+} {
+  if (!avatarUpdatedAt) {
+    return { isOnCooldown: false, remainingLabel: '', nextAllowedDate: '' };
+  }
+  const updatedMs = new Date(avatarUpdatedAt).getTime();
+  if (Number.isNaN(updatedMs)) {
+    return { isOnCooldown: false, remainingLabel: '', nextAllowedDate: '' };
+  }
+  const elapsed = Date.now() - updatedMs;
+  if (elapsed >= AVATAR_COOLDOWN_MS) {
+    return { isOnCooldown: false, remainingLabel: '', nextAllowedDate: '' };
+  }
+  const remainingMs = AVATAR_COOLDOWN_MS - elapsed;
+  const totalHours = Math.ceil(remainingMs / (60 * 60 * 1000));
+  const days = Math.floor(totalHours / 24);
+  const hours = totalHours % 24;
+  const remainingLabel =
+    days > 0 && hours > 0
+      ? `${days} ngày ${hours} giờ`
+      : days > 0
+      ? `${days} ngày`
+      : `${Math.max(1, hours)} giờ`;
+  const nextAllowedDate = dayjs(updatedMs + AVATAR_COOLDOWN_MS).format('DD/MM/YYYY HH:mm');
+  return { isOnCooldown: true, remainingLabel, nextAllowedDate };
+}
+
 export default function ProfilePage() {
-  const { data: session, status } = useSession();
+  const { status, update: updateSession } = useSession();
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -44,8 +88,9 @@ export default function ProfilePage() {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteMessage, setDeleteMessage] = useState('');
 
-  // Avatar upload
+  // Avatar upload & full-size preview
   const [avatarUploading, setAvatarUploading] = useState(false);
+  const [showAvatarModal, setShowAvatarModal] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -67,9 +112,9 @@ export default function ProfilePage() {
       setUser(userData);
       setEditName(userData.name);
       setEditDescription(userData.description || '');
-      loadBookmarks(userData.id);
-      loadDownloads(userData.id);
-      loadUploads(userData.id);
+      loadBookmarks();
+      loadDownloads();
+      loadUploads();
     } catch {
       setError('Không thể tải thông tin người dùng');
     } finally {
@@ -77,38 +122,57 @@ export default function ProfilePage() {
     }
   };
 
-  const loadBookmarks = async (userId: string) => {
+  const loadBookmarks = async () => {
     try {
-      const res = await fetch('/api/user/bookmarks');
+      const res = await fetch('/api/user/bookmarks', { cache: 'no-store' });
+      if (!res.ok) return setBookmarks([]);
       const data = await res.json();
-      setBookmarks(data || []);
-    } catch { setBookmarks([]); }
+      setBookmarks(Array.isArray(data) ? data : []);
+    } catch {
+      setBookmarks([]);
+    }
   };
 
-  const loadDownloads = async (userId: string) => {
+  const loadDownloads = async () => {
     try {
-      const res = await fetch('/api/user/downloads');
+      const res = await fetch('/api/user/downloads', { cache: 'no-store' });
+      if (!res.ok) return setDownloads([]);
       const data = await res.json();
-      setDownloads(data || []);
-    } catch { setDownloads([]); }
+      setDownloads(Array.isArray(data) ? data : []);
+    } catch {
+      setDownloads([]);
+    }
   };
 
-  const loadUploads = async (userId: string) => {
+  const loadUploads = async () => {
     try {
-      const res = await fetch('/api/user/uploads');
+      const res = await fetch('/api/user/uploads', { cache: 'no-store' });
+      if (!res.ok) return setUploads([]);
       const data = await res.json();
-      setUploads(data || []);
-    } catch { setUploads([]); }
+      setUploads(Array.isArray(data) ? data : []);
+    } catch {
+      setUploads([]);
+    }
   };
 
   const handleSaveProfile = async () => {
+    if (!editName.trim()) {
+      setError('Tên hiển thị không được để trống');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
-      const updated = await updateProfile({ name: editName, description: editDescription });
+      const updated = await updateProfile({
+        name: editName.trim(),
+        description: editDescription.trim(),
+      });
       setUser(updated);
+      await updateSession();
+      toast.success('Đã cập nhật hồ sơ cá nhân!');
     } catch (err: any) {
       setError(err.message);
+      toast.error(err.message || 'Cập nhật hồ sơ thất bại');
     } finally {
       setSaving(false);
     }
@@ -132,13 +196,16 @@ export default function ProfilePage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      toast.error('Vui lòng chọn file ảnh');
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (!allowedTypes.includes(file.type)) {
+      toast.error('Chỉ hỗ trợ ảnh định dạng JPG, PNG, WEBP hoặc GIF');
+      e.target.value = '';
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
       toast.error('Ảnh không được quá 5MB');
+      e.target.value = '';
       return;
     }
 
@@ -152,18 +219,22 @@ export default function ProfilePage() {
         body: formData,
       });
 
+      const payload = await res.json().catch(() => ({}));
+
       if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Upload thất bại');
+        throw new Error(payload.error || 'Upload thất bại');
       }
 
-      const updated = await res.json();
-      setUser(updated);
-      toast.success('Cập nhật ảnh đại diện thành công!');
+      setUser(payload);
+      await updateSession();
+      toast.success('Cập nhật ảnh đại diện thành công! (Lần đổi tiếp theo sau 7 ngày)');
     } catch (err: any) {
       toast.error(err.message || 'Không thể tải ảnh lên');
     } finally {
       setAvatarUploading(false);
+      if (avatarInputRef.current) {
+        avatarInputRef.current.value = '';
+      }
     }
   };
 
@@ -177,6 +248,9 @@ export default function ProfilePage() {
 
   if (!user) return null;
 
+  const avatarSrc = resolveAvatarSrc(user.avatar_url);
+  const cooldown = getAvatarCooldownInfo(user.avatar_updated_at);
+
   const tabs: { key: TabKey; label: string; count: number }[] = [
     { key: 'bookmarks', label: 'Bookmarks', count: bookmarks.length },
     { key: 'downloads', label: 'Lịch sử tải', count: downloads.length },
@@ -185,42 +259,94 @@ export default function ProfilePage() {
 
   return (
     <div className="min-h-screen bg-white">
-
-
       <div className="arionear-container py-8 md:py-12">
         <div className="flex flex-col lg:flex-row gap-8">
           {/* Left column - Profile info card */}
           <div className="w-full lg:w-[340px] shrink-0">
             <div className="border-2 border-ink bg-paper shadow-[6px_6px_0px_0px_#111] p-6">
-              {/* Avatar */}
-              <div className="relative w-32 h-32 mx-auto mb-4">
-                <div className="w-full h-full border-2 border-ink overflow-hidden">
-                  {user.avatar_url ? (
+              {/* Avatar with click-to-view + change button */}
+              <div className="relative w-32 h-32 mx-auto mb-3">
+                <button
+                  type="button"
+                  onClick={() => setShowAvatarModal(true)}
+                  className="w-full h-full border-2 border-ink overflow-hidden group relative block focus:outline-none"
+                  title="Nhấn để xem ảnh đại diện"
+                  aria-label="Xem ảnh đại diện"
+                >
+                  {avatarSrc ? (
                     <img
-                      src={user.avatar_url.startsWith('http') ? user.avatar_url : `/api/telegram/preview?fileId=${encodeURIComponent(user.avatar_url)}&preview=true&mimeType=image/jpeg`}
+                      src={avatarSrc}
                       alt={user.name}
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
                     />
                   ) : (
                     <div className="w-full h-full bg-ink-lighter flex items-center justify-center text-paper font-serif text-4xl font-bold">
                       {user.name.charAt(0).toUpperCase()}
                     </div>
                   )}
-                </div>
+                  <span className="absolute inset-0 bg-ink/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-paper">
+                    <Eye size={20} />
+                  </span>
+                </button>
+
                 <button
-                  onClick={() => avatarInputRef.current?.click()}
+                  type="button"
+                  onClick={() => {
+                    if (cooldown.isOnCooldown) {
+                      toast.error(`Bạn có thể đổi ảnh đại diện lại sau ${cooldown.remainingLabel} (${cooldown.nextAllowedDate}).`);
+                      return;
+                    }
+                    avatarInputRef.current?.click();
+                  }}
                   disabled={avatarUploading}
-                  className="absolute bottom-0 right-0 w-8 h-8 bg-ink text-paper flex items-center justify-center border-2 border-ink hover:bg-red transition-colors disabled:opacity-50"
+                  title={
+                    cooldown.isOnCooldown
+                      ? `Có thể đổi ảnh sau ${cooldown.remainingLabel}`
+                      : 'Thay đổi ảnh đại diện (7 ngày/lần)'
+                  }
+                  aria-label="Thay đổi ảnh đại diện"
+                  className={`absolute bottom-0 right-0 w-8 h-8 flex items-center justify-center border-2 border-ink transition-colors disabled:opacity-50 ${
+                    cooldown.isOnCooldown
+                      ? 'bg-paper-light text-ink-lighter hover:bg-paper-light'
+                      : 'bg-ink text-paper hover:bg-red'
+                  }`}
                 >
                   {avatarUploading ? <Loader2 size={14} className="animate-spin" /> : <Camera size={14} />}
                 </button>
                 <input
                   ref={avatarInputRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
                   onChange={handleAvatarChange}
                   className="hidden"
                 />
+              </div>
+
+              {/* Explicit View Avatar action + 7-day cooldown notice */}
+              <div className="flex flex-col items-center gap-2 mb-4">
+                <button
+                  type="button"
+                  onClick={() => setShowAvatarModal(true)}
+                  className="inline-flex items-center gap-1.5 font-mono text-meta uppercase tracking-[0.12em] text-ink-lighter hover:text-red transition-colors"
+                >
+                  <Eye size={12} /> Xem ảnh đại diện
+                </button>
+
+                {cooldown.isOnCooldown ? (
+                  <div className="w-full border border-ink/25 bg-paper-light px-3 py-2 text-center">
+                    <p className="inline-flex items-center justify-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.08em] text-ink-lighter">
+                      <Clock size={11} className="text-red shrink-0" />
+                      Đổi lại sau {cooldown.remainingLabel}
+                    </p>
+                    <p className="font-sans text-[11px] text-ink-lighter/80 mt-0.5">
+                      Từ {cooldown.nextAllowedDate} (giới hạn 7 ngày/lần)
+                    </p>
+                  </div>
+                ) : (
+                  <p className="font-sans text-[11px] text-ink-lighter/80 text-center">
+                    Giới hạn đổi ảnh đại diện 1 lần mỗi 7 ngày
+                  </p>
+                )}
               </div>
 
               <h1 className="font-serif text-2xl font-bold text-ink text-center">{user.name}</h1>
@@ -250,6 +376,7 @@ export default function ProfilePage() {
               <hr className="border-t border-ink/20 my-4" />
 
               <button
+                type="button"
                 onClick={() => signOut({ callbackUrl: '/home' })}
                 className="w-full flex items-center justify-center gap-2 bg-red-50 text-red border-2 border-ink px-4 py-3 text-body-sm font-sans font-medium uppercase tracking-[0.08em] hover:bg-red-100 transition-colors"
               >
@@ -331,6 +458,7 @@ export default function ProfilePage() {
               </div>
 
               <button
+                type="button"
                 onClick={handleSaveProfile}
                 disabled={saving}
                 className="mt-6 flex items-center justify-center gap-2 bg-ink text-paper px-6 py-3 text-body-sm font-sans font-medium uppercase tracking-[0.08em] shadow-[4px_4px_0px_0px_#22C55E] hover:shadow-[2px_2px_0px_0px_#22C55E] hover:translate-x-[2px] hover:translate-y-[2px] transition-all disabled:opacity-50"
@@ -346,6 +474,7 @@ export default function ProfilePage() {
                 {tabs.map((tab) => (
                   <button
                     key={tab.key}
+                    type="button"
                     onClick={() => setActiveTab(tab.key)}
                     className={`flex-1 px-4 py-3 text-meta font-mono uppercase tracking-widest font-medium transition-colors ${
                       activeTab === tab.key
@@ -368,13 +497,13 @@ export default function ProfilePage() {
                   ) : (
                     <div className="space-y-2">
                       {bookmarks.map((bm: any) => (
-                        <a
+                        <Link
                           key={bm.id}
                           href={`/documents/${bm.document_id}`}
                           className="block p-3 border border-ink/20 hover:border-ink transition-colors"
                         >
                           <p className="font-serif font-bold text-ink">{bm.documents?.title || 'Untitled'}</p>
-                        </a>
+                        </Link>
                       ))}
                     </div>
                   )
@@ -389,14 +518,14 @@ export default function ProfilePage() {
                   ) : (
                     <div className="space-y-2">
                       {downloads.map((dl: any) => (
-                        <a
+                        <Link
                           key={dl.id}
                           href={`/documents/${dl.document_id}`}
                           className="block p-3 border border-ink/20 hover:border-ink transition-colors"
                         >
                           <p className="font-serif font-bold text-ink">{dl.documents?.title || 'Untitled'}</p>
                           <p className="font-sans text-caption text-ink-lighter">{dayjs(dl.created_at).format('DD/MM/YYYY HH:mm')}</p>
-                        </a>
+                        </Link>
                       ))}
                     </div>
                   )
@@ -411,7 +540,7 @@ export default function ProfilePage() {
                   ) : (
                     <div className="space-y-2">
                       {uploads.map((doc) => (
-                        <a
+                        <Link
                           key={doc.id}
                           href={`/documents/${doc.id}`}
                           className="block p-3 border border-ink/20 hover:border-ink transition-colors"
@@ -420,7 +549,7 @@ export default function ProfilePage() {
                           <p className="font-sans text-caption text-ink-lighter">
                             {doc.status === 'APPROVED' ? 'Đã duyệt' : doc.status === 'REJECTED' ? 'Bị từ chối' : 'Chờ duyệt'}
                           </p>
-                        </a>
+                        </Link>
                       ))}
                     </div>
                   )
@@ -438,6 +567,7 @@ export default function ProfilePage() {
 
               {!showDeleteConfirm ? (
                 <button
+                  type="button"
                   onClick={() => setShowDeleteConfirm(true)}
                   className="flex items-center justify-center gap-2 bg-red text-paper border-2 border-ink px-6 py-3 text-body-sm font-sans font-bold uppercase tracking-[0.08em] hover:bg-red-dark transition-colors"
                 >
@@ -458,6 +588,7 @@ export default function ProfilePage() {
                   )}
                   <div className="flex gap-3">
                     <button
+                      type="button"
                       onClick={handleDeleteAccount}
                       disabled={deleteLoading}
                       className="flex items-center justify-center gap-2 bg-red text-paper border-2 border-ink px-6 py-3 text-body-sm font-sans font-bold uppercase tracking-[0.08em] hover:bg-red-dark transition-colors disabled:opacity-50"
@@ -466,6 +597,7 @@ export default function ProfilePage() {
                       {deleteLoading ? 'Đang xử lý...' : 'Xác nhận xoá'}
                     </button>
                     <button
+                      type="button"
                       onClick={() => { setShowDeleteConfirm(false); setDeleteMessage(''); }}
                       className="flex items-center justify-center gap-2 bg-paper text-ink border-2 border-ink px-6 py-3 text-body-sm font-sans font-bold uppercase tracking-[0.08em] hover:bg-ink-light transition-colors"
                     >
@@ -478,6 +610,14 @@ export default function ProfilePage() {
           </div>
         </div>
       </div>
+
+      <AvatarPreviewModal
+        open={showAvatarModal}
+        onClose={() => setShowAvatarModal(false)}
+        avatarUrl={user.avatar_url}
+        name={user.name}
+        username={user.username}
+      />
     </div>
   );
 }

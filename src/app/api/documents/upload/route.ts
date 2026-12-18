@@ -1,54 +1,89 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
+import { isAdminRole, isValidUuid } from '@/lib/auth-helpers';
 import { z } from 'zod';
 
 const uploadSchema = z.object({
-  title: z.string().min(1, 'Title is required'),
-  document_type: z.string().min(1, 'Document type is required'),
+  title: z.string().trim().min(1, 'Title is required').max(300),
+  document_type: z.enum(['EXAM', 'SLIDE', 'TEXTBOOK', 'OTHER', 'OUTLINE']),
   category: z.enum(['THEORY', 'PRACTICAL']).nullable().optional(),
-  telegram_bot_index: z.number().nullable().optional().default(1),
-  major_id: z.string().nullable().optional(),
-  subject_id: z.string().nullable().optional(),
-  subject_name: z.string().nullable().optional(),
-  academic_year: z.string().nullable().optional(),
-  lecturer_name: z.string().nullable().optional(),
-  faculty: z.string().nullable().optional(),
-  description: z.string().nullable().optional(),
-  storage_provider: z.enum(['telegram', 'local', 's3']).default('telegram'),
+  telegram_bot_index: z.number().int().min(1).max(5).nullable().optional().default(1),
+  major_id: z.string().uuid().nullable().optional(),
+  subject_id: z.string().uuid().nullable().optional(),
+  subject_name: z.string().max(200).nullable().optional(),
+  academic_year: z.string().max(50).nullable().optional(),
+  lecturer_name: z.string().max(150).nullable().optional(),
+  faculty: z.string().max(150).nullable().optional(),
+  description: z.string().max(2000).nullable().optional(),
+  storage_provider: z.enum(['telegram', 'local', 'supabase', 'r2', 'cloudinary']).default('telegram'),
   file_path: z.string().min(1, 'File path is required'),
-  file_name: z.string().min(1, 'File name is required'),
-  file_size: z.number().default(0),
-  mime_type: z.string().nullable().optional(),
-  uploader_name: z.string().nullable().optional(),
-  status: z.enum(['PENDING', 'APPROVED', 'REJECTED']).default('PENDING'),
-  view_count: z.number().default(0),
-  download_count: z.number().default(0),
+  file_name: z.string().min(1, 'File name is required').max(300),
+  file_size: z.number().nonnegative().default(0),
+  mime_type: z.string().max(200).nullable().optional(),
+  uploader_name: z.string().max(150).nullable().optional(),
+  status: z.enum(['PENDING', 'APPROVED', 'REJECTED']).optional(),
+  is_anonymous: z.boolean().optional(),
 });
 
 export async function POST(req: NextRequest) {
   try {
     const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+    if (!token) {
+      return NextResponse.json({ error: 'Bạn cần đăng nhập để tải lên tài liệu' }, { status: 401 });
+    }
+
     const json = await req.json();
     const result = uploadSchema.safeParse(json);
     if (!result.success) {
-      return NextResponse.json({ error: 'Validation failed', details: result.error.flatten().fieldErrors }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Validation failed', details: result.error.flatten().fieldErrors },
+        { status: 400 }
+      );
     }
 
-    const { uploader_name, ...rest } = result.data;
+    const isAdmin = isAdminRole((token as any).role);
+    const { uploader_name, status: requestedStatus, is_anonymous, ...rest } = result.data;
+
+    // Only admins may publish directly as APPROVED; regular users are always PENDING
+    const safeStatus = isAdmin && requestedStatus === 'APPROVED' ? 'APPROVED' : 'PENDING';
+
+    // Use real DB UUID (token.id) — never token.sub (which breaks OAuth & env-admin '1')
+    const rawUserId = (token as any).id;
+    const resolvedUserId = !is_anonymous && isValidUuid(rawUserId) ? rawUserId : null;
+
     const dataToInsert: Record<string, any> = {
       ...rest,
-      user_id: token?.sub || null,
+      status: safeStatus,
+      approved_at: safeStatus === 'APPROVED' ? new Date().toISOString() : null,
+      view_count: 0,
+      download_count: 0,
+      user_id: resolvedUserId,
     };
-    if (uploader_name) dataToInsert.uploader_name = uploader_name;
+
+    if (is_anonymous) {
+      dataToInsert.uploader_name = 'Người dùng ẩn danh';
+    } else if (uploader_name) {
+      dataToInsert.uploader_name = uploader_name;
+    } else if ((token as any).username) {
+      dataToInsert.uploader_name = (token as any).username;
+    }
 
     const supabaseAdmin = getSupabaseAdmin() as any;
-    const { data, error } = await supabaseAdmin.from('documents').insert(dataToInsert).select().single();
+    const { data, error } = await supabaseAdmin
+      .from('documents')
+      .insert(dataToInsert)
+      .select()
+      .single();
 
-    if (error) return NextResponse.json({ error: error.message, code: error.code, details: error.details }, { status: 500 });
+    if (error) {
+      console.error('Upload document DB error:', error);
+      return NextResponse.json({ error: 'Không thể lưu tài liệu' }, { status: 500 });
+    }
 
     return NextResponse.json(data);
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Internal Server Error' }, { status: 500 });
+    console.error('Upload document error:', err);
+    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }

@@ -2,6 +2,25 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/auth-options';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
+import { isPharmacyOrAdmin, isValidUuid } from '@/lib/auth-helpers';
+
+function isValidYoutubeUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'youtu.be') {
+      return parsed.pathname.length > 1;
+    }
+    if (host === 'youtube.com' || host === 'www.youtube.com' || host === 'm.youtube.com') {
+      if (parsed.pathname === '/watch') return Boolean(parsed.searchParams.get('v'));
+      return /^\/(shorts|embed|live)\/[^/?#]+/.test(parsed.pathname);
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
 
 export async function POST(request: Request) {
   try {
@@ -11,39 +30,48 @@ export async function POST(request: Request) {
     }
 
     const user = session.user as any;
-    if (user.role !== 'PHARMACY_STUDENT' && user.role !== 'ADMIN') {
+    if (!isPharmacyOrAdmin(user.role)) {
       return NextResponse.json({ error: 'Chỉ sinh viên Dược mới có thể đăng bài giảng' }, { status: 403 });
     }
 
     const body = await request.json();
-    const { title, youtube_url, lecturer_name, subject_name, subject_code, description, major_id } = body;
+    const title = typeof body?.title === 'string' ? body.title.trim() : '';
+    const youtubeUrl = typeof body?.youtube_url === 'string' ? body.youtube_url.trim() : '';
+    const lecturerName = typeof body?.lecturer_name === 'string' && body.lecturer_name.trim() ? body.lecturer_name.trim().slice(0, 150) : null;
+    const subjectName = typeof body?.subject_name === 'string' && body.subject_name.trim() ? body.subject_name.trim().slice(0, 200) : null;
+    const subjectCode = typeof body?.subject_code === 'string' && body.subject_code.trim() ? body.subject_code.trim().slice(0, 50) : null;
+    const description = typeof body?.description === 'string' && body.description.trim() ? body.description.trim().slice(0, 2000) : null;
+    const majorId = isValidUuid(body?.major_id) ? body.major_id : null;
 
-    if (!title || !youtube_url) {
+    if (!title || !youtubeUrl) {
       return NextResponse.json({ error: 'Vui lòng điền tiêu đề và link bài giảng' }, { status: 400 });
     }
 
-    const youtubeMatch = youtube_url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([^&?]+)/);
-    if (!youtubeMatch) {
+    if (!isValidYoutubeUrl(youtubeUrl)) {
       return NextResponse.json({ error: 'Link YouTube không hợp lệ' }, { status: 400 });
     }
 
     const supabaseAdmin = getSupabaseAdmin() as any;
-    const { data, error } = await supabaseAdmin.from('video_lectures').insert({
-      title,
-      youtube_url,
-      lecturer_name: lecturer_name || null,
-      subject_name: subject_name || null,
-      subject_code: subject_code || null,
-      description: description || null,
-      major_id: major_id || null,
-    }).select().single();
+    const { data, error } = await supabaseAdmin
+      .from('video_lectures')
+      .insert({
+        title: title.slice(0, 300),
+        youtube_url: youtubeUrl,
+        lecturer_name: lecturerName,
+        subject_name: subjectName,
+        subject_code: subjectCode,
+        description,
+        major_id: majorId,
+      })
+      .select()
+      .single();
 
     if (error) {
       return NextResponse.json({ error: 'Không thể tạo bài giảng' }, { status: 500 });
     }
 
     return NextResponse.json(data, { status: 201 });
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: 'Lỗi máy chủ nội bộ' }, { status: 500 });
   }
 }

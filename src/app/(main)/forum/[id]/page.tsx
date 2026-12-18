@@ -1,19 +1,26 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
 import { useParams, useRouter } from 'next/navigation';
 import {
-  getForumThread, getForumComments, createForumComment,
-  toggleThreadLike, getThreadLikeStatus, incrementThreadView,
-  deleteForumThread, deleteForumComment,
+  getForumThread,
+  getForumComments,
+  createForumComment,
+  toggleThreadLike,
+  getThreadLikeStatus,
+  incrementThreadView,
+  deleteForumThread,
+  deleteForumComment,
 } from '@/lib/user';
+import { isAdminRole } from '@/lib/auth-helpers';
 import type { ForumThread, ForumComment, User } from '@/types/database';
 import { ArrowLeft, Heart, MessageCircle, Eye, Trash2, Loader2, Send } from 'lucide-react';
 import Link from 'next/link';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import 'dayjs/locale/vi';
+import toast from 'react-hot-toast';
 
 dayjs.extend(relativeTime);
 dayjs.locale('vi');
@@ -24,20 +31,17 @@ export default function ThreadDetailPage() {
   const router = useRouter();
   const id = params.id as string;
 
-  const [thread, setThread] = useState<(ForumThread & { users?: User }) | null>(null);
-  const [comments, setComments] = useState<(ForumComment & { users?: User })[]>([]);
+  const [thread, setThread] = useState<(ForumThread & { users?: Partial<User> }) | null>(null);
+  const [comments, setComments] = useState<(ForumComment & { users?: Partial<User> })[]>([]);
   const [newComment, setNewComment] = useState('');
   const [liked, setLiked] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
 
-  const userId = (session?.user as any)?.id;
+  const userId = (session?.user as any)?.id as string | undefined;
+  const userIsAdmin = isAdminRole((session?.user as any)?.role);
 
-  useEffect(() => {
-    loadThread();
-  }, [id]);
-
-  const loadThread = async () => {
+  const loadThread = useCallback(async () => {
     try {
       const data = await getForumThread(id);
       if (!data) {
@@ -47,23 +51,38 @@ export default function ThreadDetailPage() {
       setThread(data);
       const c = await getForumComments(id);
       setComments(c);
-      if (userId) {
-        const likeStatus = await getThreadLikeStatus(userId, id);
-        setLiked(likeStatus);
-      }
       incrementThreadView(id);
     } catch {
       router.push('/forum');
     } finally {
       setLoading(false);
     }
-  };
+  }, [id, router]);
+
+  useEffect(() => {
+    loadThread();
+  }, [loadThread]);
+
+  useEffect(() => {
+    if (!userId) {
+      setLiked(false);
+      return;
+    }
+    getThreadLikeStatus(id).then(setLiked).catch(() => {});
+  }, [id, userId]);
 
   const handleLike = async () => {
-    if (!userId) return;
-    const newLiked = await toggleThreadLike(userId, id);
-    setLiked(newLiked);
-    setThread((prev) => prev ? { ...prev, like_count: prev.like_count + (newLiked ? 1 : -1) } : prev);
+    if (!userId) {
+      toast.error('Vui lòng đăng nhập để thích bài viết');
+      return;
+    }
+    try {
+      const result = await toggleThreadLike(id);
+      setLiked(result.liked);
+      setThread((prev) => (prev ? { ...prev, like_count: result.like_count } : prev));
+    } catch (err: any) {
+      toast.error(err?.message || 'Không thể cập nhật lượt thích');
+    }
   };
 
   const handleComment = async (e: React.FormEvent) => {
@@ -71,13 +90,13 @@ export default function ThreadDetailPage() {
     if (!userId || !newComment.trim()) return;
     setSending(true);
     try {
-      await createForumComment(id, userId, newComment);
+      await createForumComment(id, userId, newComment.trim());
       setNewComment('');
       const c = await getForumComments(id);
       setComments(c);
-      setThread((prev) => prev ? { ...prev, comment_count: prev.comment_count + 1 } : prev);
-    } catch {
-      // silent
+      setThread((prev) => (prev ? { ...prev, comment_count: c.length } : prev));
+    } catch (err: any) {
+      toast.error(err?.message || 'Không thể gửi bình luận');
     } finally {
       setSending(false);
     }
@@ -85,18 +104,28 @@ export default function ThreadDetailPage() {
 
   const handleDeleteThread = async () => {
     if (!userId || !thread) return;
-    if (thread.user_id !== userId) return;
+    if (thread.user_id !== userId && !userIsAdmin) return;
     if (confirm('Bạn có chắc muốn xoá bài viết này?')) {
-      await deleteForumThread(id, userId);
-      router.push('/forum');
+      try {
+        await deleteForumThread(id);
+        toast.success('Đã xoá bài viết');
+        router.push('/forum');
+      } catch (err: any) {
+        toast.error(err?.message || 'Không thể xoá bài viết');
+      }
     }
   };
 
   const handleDeleteComment = async (commentId: string, commentUserId: string) => {
-    if (userId !== commentUserId) return;
-    await deleteForumComment(commentId, userId);
-    const c = await getForumComments(id);
-    setComments(c);
+    if (userId !== commentUserId && !userIsAdmin) return;
+    try {
+      await deleteForumComment(commentId);
+      const c = await getForumComments(id);
+      setComments(c);
+      setThread((prev) => (prev ? { ...prev, comment_count: c.length } : prev));
+    } catch (err: any) {
+      toast.error(err?.message || 'Không thể xoá bình luận');
+    }
   };
 
   if (loading) {
@@ -120,8 +149,8 @@ export default function ThreadDetailPage() {
         <div className="border-2 border-ink bg-paper p-6 md:p-8">
           <div className="flex items-start justify-between gap-4">
             <h1 className="font-serif text-heading-2 font-bold text-ink tracking-tight">{thread.title}</h1>
-            {userId === thread.user_id && (
-              <button onClick={handleDeleteThread} className="text-ink-lighter hover:text-red shrink-0">
+            {(userId === thread.user_id || userIsAdmin) && (
+              <button onClick={handleDeleteThread} className="text-ink-lighter hover:text-red shrink-0" aria-label="Xoá bài viết">
                 <Trash2 size={18} />
               </button>
             )}
@@ -132,7 +161,7 @@ export default function ThreadDetailPage() {
           {thread.image_url && (
             <div className="mt-4 border-2 border-ink overflow-hidden max-w-lg">
               <img
-                src={`/api/telegram/preview?fileId=${encodeURIComponent(thread.image_url)}&preview=true&mimeType=image/jpeg`}
+                src={`/api/telegram/preview?fileId=${encodeURIComponent(thread.image_url)}&mimeType=image/jpeg&botIndex=${thread.telegram_bot_index || 1}`}
                 alt="Attachment"
                 className="w-full h-auto object-contain max-h-96"
               />
@@ -196,10 +225,11 @@ export default function ThreadDetailPage() {
                       </div>
                       <p className="font-sans text-body-sm text-ink mt-2 whitespace-pre-wrap">{comment.content}</p>
                     </div>
-                    {userId === comment.user_id && (
+                    {(userId === comment.user_id || userIsAdmin) && (
                       <button
                         onClick={() => handleDeleteComment(comment.id, comment.user_id)}
                         className="text-ink-lighter hover:text-red shrink-0"
+                        aria-label="Xoá bình luận"
                       >
                         <Trash2 size={14} />
                       </button>

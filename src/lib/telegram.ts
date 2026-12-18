@@ -1,9 +1,49 @@
 const CHUNK_SIZE = 19 * 1024 * 1024;
 
+export const SAFE_INLINE_MIME_TYPES = new Set([
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/gif',
+  'image/webp',
+  'video/mp4',
+  'audio/mpeg',
+  'text/plain',
+]);
+
+export function parseBotIndex(raw: string | null | undefined, fallback: number = 1): number {
+  if (!raw) return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 5) {
+    return fallback;
+  }
+  return parsed;
+}
+
+export function resolveSafeInlineMime(requestedMime?: string | null): {
+  contentType: string;
+  allowInline: boolean;
+} {
+  const normalized = (requestedMime || '').split(';')[0].trim().toLowerCase();
+  if (SAFE_INLINE_MIME_TYPES.has(normalized)) {
+    return { contentType: normalized, allowInline: true };
+  }
+  return { contentType: 'application/octet-stream', allowInline: false };
+}
+
+export function buildContentDisposition(fileName: string, inline: boolean): string {
+  if (inline) return 'inline';
+  const cleanName = (fileName || 'download').replace(/[\r\n"]/g, '_');
+  const asciiFallback = cleanName.replace(/[^\x20-\x7E]/g, '_') || 'download';
+  const utf8Encoded = encodeURIComponent(cleanName);
+  return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${utf8Encoded}`;
+}
+
 export function getTelegramBotToken(botIndex: number = 1): string {
-  const token = process.env[`TELEGRAM_BOT_TOKEN_${botIndex}`];
+  const safeIndex = Number.isInteger(botIndex) && botIndex >= 1 && botIndex <= 5 ? botIndex : 1;
+  const token = process.env[`TELEGRAM_BOT_TOKEN_${safeIndex}`];
   if (!token) {
-    throw new Error(`Telegram bot token TELEGRAM_BOT_TOKEN_${botIndex} is not configured`);
+    throw new Error('Telegram bot token is not configured');
   }
   return token;
 }
@@ -22,6 +62,24 @@ export function getDefaultChatId(): string {
   return process.env.TELEGRAM_CHANNEL_ID || '-1003810443754';
 }
 
+export function extractTelegramMediaInfo(result: any): {
+  file_id: string;
+  file_unique_id?: string;
+  file_name?: string;
+  file_size?: number;
+  mime_type?: string;
+} | null {
+  if (!result || typeof result !== 'object') return null;
+  return (
+    result.document ||
+    result.animation ||
+    result.audio ||
+    result.video ||
+    result.sticker ||
+    null
+  );
+}
+
 export function parseTelegramFilePath(filePath: string): {
   fileId: string;
   messageId: number | null;
@@ -30,30 +88,35 @@ export function parseTelegramFilePath(filePath: string): {
 } {
   if (filePath.startsWith('chunk:')) {
     const chunkData = filePath.slice(6);
-    const chunks = chunkData.split(',').map((part) => {
-      const [fid, mid] = part.split('|');
-      return {
-        fileId: fid,
-        messageId: mid ? parseInt(mid, 10) : null,
-      };
-    });
+    const chunks = chunkData
+      .split(',')
+      .filter(Boolean)
+      .map((part) => {
+        const [fid, mid] = part.split('|');
+        const parsedMid = mid ? parseInt(mid, 10) : null;
+        return {
+          fileId: fid,
+          messageId: parsedMid && !Number.isNaN(parsedMid) ? parsedMid : null,
+        };
+      });
     return {
-      fileId: chunks[0].fileId,
-      messageId: chunks[0].messageId,
+      fileId: chunks[0]?.fileId || '',
+      messageId: chunks[0]?.messageId || null,
       isChunked: true,
       chunks,
     };
   }
 
   const parts = filePath.split('|');
+  const parsedMid = parts[1] ? parseInt(parts[1], 10) : null;
   return {
     fileId: parts[0],
-    messageId: parts[1] ? parseInt(parts[1], 10) : null,
+    messageId: parsedMid && !Number.isNaN(parsedMid) ? parsedMid : null,
     isChunked: false,
     chunks: [
       {
         fileId: parts[0],
-        messageId: parts[1] ? parseInt(parts[1], 10) : null,
+        messageId: parsedMid && !Number.isNaN(parsedMid) ? parsedMid : null,
       },
     ],
   };
@@ -71,9 +134,11 @@ export async function uploadFileChunked(
   fileName: string,
   mimeType: string,
   caption?: string
-): Promise<{ file_path: string; file_name: string; file_size: number; mime_type: string }> {
+): Promise<{ file_path: string; file_name: string; file_size: number; mime_type: string; telegram_bot_index: number }> {
   const chatId = getDefaultChatId();
-  const botToken = getTelegramBotToken(1);
+  const activeBots = getConfiguredBotIndexes();
+  const botIndex = activeBots[0] || 1;
+  const botToken = getTelegramBotToken(botIndex);
 
   if (buffer.length <= CHUNK_SIZE) {
     const formData = new FormData();
@@ -89,11 +154,16 @@ export async function uploadFileChunked(
     const data = await res.json();
     if (!data.ok) throw new Error(data.description || 'Telegram upload failed');
 
+    const media = extractTelegramMediaInfo(data.result);
+    if (!media?.file_id) throw new Error('Invalid Telegram upload response');
+
+    const messageId = data.result?.message_id;
     return {
-      file_path: data.result.document.file_id,
-      file_name: data.result.document.file_name || fileName,
-      file_size: data.result.document.file_size,
-      mime_type: data.result.document.mime_type || mimeType,
+      file_path: messageId ? `${media.file_id}|${messageId}` : media.file_id,
+      file_name: media.file_name || fileName,
+      file_size: media.file_size || buffer.length,
+      mime_type: media.mime_type || mimeType,
+      telegram_bot_index: botIndex,
     };
   }
 
@@ -104,11 +174,11 @@ export async function uploadFileChunked(
 
   while (offset < buffer.length) {
     const end = Math.min(offset + CHUNK_SIZE, buffer.length);
-    const chunkBuffer = buffer.slice(offset, end);
+    const chunkBuffer = buffer.subarray(offset, end);
     const chunkFileName = `${fileName}.part${part}of${totalParts}`;
 
     const formData = new FormData();
-    const blob = new Blob([chunkBuffer], { type: mimeType });
+    const blob = new Blob([new Uint8Array(chunkBuffer)], { type: mimeType });
     formData.append('document', blob, chunkFileName);
     formData.append('chat_id', chatId);
     formData.append('caption', `${caption || fileName} (part ${part}/${totalParts})`);
@@ -120,7 +190,10 @@ export async function uploadFileChunked(
     const data = await res.json();
     if (!data.ok) throw new Error(data.description || `Telegram upload failed at part ${part}`);
 
-    chunks.push(`${data.result.document.file_id}|${data.result.message_id}`);
+    const media = extractTelegramMediaInfo(data.result);
+    if (!media?.file_id) throw new Error(`Invalid Telegram response at part ${part}`);
+
+    chunks.push(`${media.file_id}|${data.result.message_id}`);
     offset = end;
     part++;
   }
@@ -130,6 +203,7 @@ export async function uploadFileChunked(
     file_name: fileName,
     file_size: buffer.length,
     mime_type: mimeType,
+    telegram_bot_index: botIndex,
   };
 }
 
@@ -153,11 +227,16 @@ export async function downloadFileAuto(
 }
 
 async function downloadSingleFile(fileId: string, botToken: string): Promise<{ buffer: Buffer }> {
-  const infoUrl = `https://api.telegram.org/bot${botToken}/getFile?file_id=${fileId}`;
+  const infoUrl = `https://api.telegram.org/bot${botToken}/getFile?file_id=${encodeURIComponent(fileId)}`;
   const infoRes = await fetch(infoUrl);
   const infoData = await infoRes.json();
 
-  if (!infoData.ok) throw new Error(`Cannot get file info: ${infoData.description}`);
+  if (!infoData.ok) {
+    if (String(infoData.description || '').toLowerCase().includes('file is too big')) {
+      throw new TelegramFileTooLargeError(fileId);
+    }
+    throw new Error(`Cannot get file info: ${infoData.description}`);
+  }
 
   const filePath = infoData.result.file_path;
   const downloadUrl = `https://api.telegram.org/file/bot${botToken}/${filePath}`;
@@ -171,10 +250,16 @@ async function downloadSingleFile(fileId: string, botToken: string): Promise<{ b
 
 export async function getDirectDownloadUrl(fileId: string, botIndex: number = 1): Promise<string> {
   const botToken = getTelegramBotToken(botIndex);
-  const infoUrl = `https://api.telegram.org/bot${botToken}/getFile?file_id=${fileId}`;
+  const cleanFileId = fileId.split('|')[0];
+  const infoUrl = `https://api.telegram.org/bot${botToken}/getFile?file_id=${encodeURIComponent(cleanFileId)}`;
   const infoRes = await fetch(infoUrl);
   const infoData = await infoRes.json();
-  if (!infoData.ok) throw new Error(`Cannot get file info: ${infoData.description}`);
+  if (!infoData.ok) {
+    if (String(infoData.description || '').toLowerCase().includes('file is too big')) {
+      throw new TelegramFileTooLargeError(cleanFileId);
+    }
+    throw new Error(`Cannot get file info: ${infoData.description}`);
+  }
   return `https://api.telegram.org/file/bot${botToken}/${infoData.result.file_path}`;
 }
 
@@ -187,5 +272,5 @@ export async function deleteMessageFromTelegram(messageId: number, botIndex: num
     body: JSON.stringify({ chat_id: chatId, message_id: messageId }),
   });
   const data = await res.json();
-  return data.ok;
+  return Boolean(data.ok);
 }

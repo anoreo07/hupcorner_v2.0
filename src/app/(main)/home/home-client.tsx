@@ -1,20 +1,24 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { DocumentWithMajor, Major } from '@/types/database';
+import { DocumentWithMajor, Major, TopUploader } from '@/types/database';
 import { DocumentCard } from '@/components/editorial/document-card';
+import { resolveAvatarSrc } from '@/components/ui/avatar-preview-modal';
 import Link from 'next/link';
-import { ArrowRight, FileText, BookOpen, Upload, CheckCircle, Search, Users } from 'lucide-react';
+import { ArrowRight, FileText, Trophy, Award } from 'lucide-react';
 
 interface HomePageClientProps {
   featuredDocuments: DocumentWithMajor[];
   recentDocuments: DocumentWithMajor[];
   majors: Major[];
+  topUploaders: TopUploader[];
 }
 
-export default function HomePageClient({ featuredDocuments, recentDocuments, majors }: HomePageClientProps) {
-  const totalDocs = featuredDocuments.length + recentDocuments.length;
-
+export default function HomePageClient({
+  featuredDocuments,
+  recentDocuments,
+  topUploaders,
+}: HomePageClientProps) {
   return (
     <div>
       {/* HERO SECTION — white bg */}
@@ -56,9 +60,9 @@ export default function HomePageClient({ featuredDocuments, recentDocuments, maj
         </div>
       </section>
 
-      {/* FEATURED DOCUMENTS — alt bg */}
+      {/* FEATURED DOCUMENTS + TOP UPLOADERS — alt bg */}
       <section className="section-alt border-b border-ink">
-        <div className="arionear-container py-14 md:py-20">
+        <div className="mx-auto w-full max-w-[1340px] px-8 md:px-12 lg:px-16 py-14 md:py-20">
           <div className="flex items-end justify-between mb-12">
             <div>
               <p className="label-red mb-3">TÀI LIỆU CHỌN LỌC</p>
@@ -69,22 +73,32 @@ export default function HomePageClient({ featuredDocuments, recentDocuments, maj
             </Link>
           </div>
 
-          {featuredDocuments.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {featuredDocuments.map((doc, i) => (
-                <DocumentCard key={doc.id} doc={doc} index={i} />
-              ))}
-            </div>
-          ) : (
-            <div className="card p-12 text-center">
-              <FileText size={36} strokeWidth={1.5} className="mx-auto text-ink-lighter/40 mb-3" />
-              <p className="text-body-sm text-ink-lighter">Chưa có tài liệu nổi bật.</p>
-            </div>
-          )}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+            {/* Left: Featured Documents */}
+            <div className="lg:col-span-8 flex flex-col">
+              {featuredDocuments.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {featuredDocuments.map((doc, i) => (
+                    <DocumentCard key={doc.id} doc={doc} index={i} />
+                  ))}
+                </div>
+              ) : (
+                <div className="card p-14 md:p-16 min-h-[360px] flex-1 flex flex-col items-center justify-center text-center">
+                  <FileText size={40} strokeWidth={1.5} className="mx-auto text-ink-lighter/40 mb-3" />
+                  <p className="text-body text-ink-lighter">Chưa có tài liệu nổi bật.</p>
+                </div>
+              )}
 
-          <Link href="/all-majors" className="btn-meta mt-8 md:hidden">
-            Xem tất cả <ArrowRight size={14} strokeWidth={1.5} />
-          </Link>
+              <Link href="/all-majors" className="btn-meta mt-8 md:hidden">
+                Xem tất cả <ArrowRight size={14} strokeWidth={1.5} />
+              </Link>
+            </div>
+
+            {/* Right: Top Uploaders Leaderboard beside Featured Documents */}
+            <aside className="lg:col-span-4 lg:sticky lg:top-28 self-start">
+              <TopUploadersLeaderboard uploaders={topUploaders} />
+            </aside>
+          </div>
         </div>
       </section>
 
@@ -181,15 +195,137 @@ export default function HomePageClient({ featuredDocuments, recentDocuments, maj
   );
 }
 
+function TopUploadersLeaderboard({ uploaders }: { uploaders: TopUploader[] }) {
+  return (
+    <div className="card p-7 md:p-8 min-h-[360px] flex flex-col">
+      <div className="flex items-center justify-between gap-2 mb-1">
+        <div className="flex items-center gap-2">
+          <Trophy size={15} strokeWidth={1.75} className="text-red shrink-0" />
+          <span className="label-red">BẢNG XẾP HẠNG &bull; ĐÓNG GÓP</span>
+        </div>
+        {uploaders.length > 0 && (
+          <span className="font-mono text-meta uppercase tracking-[0.12em] text-ink-lighter">
+            TOP {uploaders.length}
+          </span>
+        )}
+      </div>
+
+      <h3 className="font-serif text-heading-3 font-bold text-ink">
+        Đóng góp nhiều nhất
+      </h3>
+      <p className="font-sans text-body-sm text-ink-lighter mt-1 mb-5">
+        Thành viên chia sẻ nhiều tài liệu đã duyệt nhất.
+      </p>
+
+      <div className="border-t border-ink/20 flex-1 flex flex-col">
+        {uploaders.length === 0 ? (
+          <div className="flex-1 py-12 flex flex-col items-center justify-center text-center">
+            <Award size={36} strokeWidth={1.5} className="mx-auto text-ink-lighter/40 mb-3" />
+            <p className="font-sans text-body-sm text-ink-lighter">
+              Chưa có dữ liệu bảng xếp hạng.
+            </p>
+            <p className="font-mono text-meta uppercase tracking-[0.12em] text-ink-lighter/70 mt-1">
+              Hãy là người đầu tiên đóng góp tài liệu!
+            </p>
+          </div>
+        ) : (
+          <ol className="divide-y divide-ink/15">
+            {uploaders.map((item, idx) => {
+              const rank = idx + 1;
+              const rankStr = String(rank).padStart(2, '0');
+              const isTopThree = rank <= 3;
+              const avatarSrc = resolveAvatarSrc(item.avatar_url);
+
+              const rowContent = (
+                <div className="flex items-center gap-3.5 py-3.5 group">
+                  <span
+                    className={`font-mono text-sm w-7 shrink-0 tracking-[0.1em] ${
+                      rank === 1
+                        ? 'text-red font-bold'
+                        : isTopThree
+                        ? 'text-ink font-bold'
+                        : 'text-ink-lighter'
+                    }`}
+                  >
+                    {rankStr}
+                  </span>
+
+                  <div
+                    className={`w-9 h-9 border overflow-hidden shrink-0 flex items-center justify-center ${
+                      rank === 1 ? 'border-red bg-red/5' : 'border-ink/40 bg-paper-light'
+                    }`}
+                  >
+                    {avatarSrc ? (
+                      <img
+                        src={avatarSrc}
+                        alt={item.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span className="font-serif font-bold text-sm text-ink">
+                        {item.name.charAt(0).toUpperCase()}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <p className="font-serif font-bold text-body-sm text-ink truncate group-hover:text-red transition-colors">
+                      {item.name}
+                    </p>
+                    <p className="font-mono text-[11px] text-ink-lighter truncate">
+                      {item.username ? `@${item.username}` : 'Cộng tác viên HUP'}
+                    </p>
+                  </div>
+
+                  <span
+                    className={`font-mono text-meta uppercase tracking-[0.08em] px-2.5 py-1 border shrink-0 ${
+                      rank === 1
+                        ? 'border-ink bg-ink text-paper'
+                        : 'border-ink/25 bg-paper-light text-ink'
+                    }`}
+                  >
+                    {item.upload_count} tài liệu
+                  </span>
+                </div>
+              );
+
+              return (
+                <li key={item.user_id || `${item.name}-${idx}`}>
+                  {item.user_id ? (
+                    <Link
+                      href={`/users/${item.user_id}`}
+                      className="block hover:bg-paper-light/80 -mx-2 px-2 transition-colors"
+                    >
+                      {rowContent}
+                    </Link>
+                  ) : (
+                    rowContent
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function VietnamClock() {
   const [angles, setAngles] = useState({ h: 0, m: 0, s: 0 });
   const [digital, setDigital] = useState('00:00:00');
   const [today, setToday] = useState('');
 
   useEffect(() => {
-    setToday(new Date().toLocaleDateString('vi-VN', {
-      weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
-    }));
+    setToday(
+      new Date().toLocaleDateString('vi-VN', {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        timeZone: 'Asia/Ho_Chi_Minh',
+      })
+    );
   }, []);
 
   useEffect(() => {
@@ -213,7 +349,8 @@ function VietnamClock() {
     return () => clearInterval(id);
   }, []);
 
-  const cx = 100, cy = 100;
+  const cx = 100,
+    cy = 100;
 
   return (
     <div className="border-t border-ink/20 pt-6 flex flex-col items-center gap-4">
@@ -269,15 +406,13 @@ function VietnamClock() {
         {digital}
       </p>
       {today && (
-        <p className="font-mono text-meta uppercase tracking-[0.15em] text-ink-lighter">
+        <p className="font-mono text-meta uppercase tracking-[0.12em] text-ink-lighter">
           {today}
         </p>
       )}
-      <p className="font-mono text-meta uppercase tracking-[0.15em] text-ink-lighter">
+      <p className="font-mono text-meta uppercase tracking-[0.12em] text-ink-lighter">
         GMT+7 &bull; ASIA/HO_CHI_MINH
       </p>
     </div>
   );
 }
-
-

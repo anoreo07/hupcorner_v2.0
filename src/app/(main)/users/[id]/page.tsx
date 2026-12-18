@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
+import { isValidUuid, PUBLIC_USER_COLUMNS } from '@/lib/auth-helpers';
 import { ArrowLeft, FileText } from 'lucide-react';
 import dayjs from 'dayjs';
 import type { User, DocumentWithMajor } from '@/types/database';
@@ -18,12 +19,14 @@ const roleBadgeColors: Record<string, string> = {
 };
 
 async function getUserById(id: string): Promise<User | null> {
+  if (!isValidUuid(id)) return null;
   const supabaseAdmin = getSupabaseAdmin();
   const { data } = await supabaseAdmin
     .from('users')
-    .select('*')
+    .select(PUBLIC_USER_COLUMNS)
     .eq('id', id)
-    .single();
+    .eq('status', 'ACTIVE')
+    .maybeSingle();
   return data as User | null;
 }
 

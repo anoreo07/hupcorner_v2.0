@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useCallback, useMemo } from 'react';
-import { uploadFileWithChunking, calculateChunks, needsChunking } from '@/utils/file-chunking';
+import { useCallback, useMemo } from 'react';
+import { uploadFileWithChunking, calculateChunks } from '@/utils/file-chunking';
 import { useGlobalUploads } from './use-global-uploads';
 
 export interface UseFileUploaderOptions {
@@ -19,6 +19,7 @@ export interface FileUploadResult {
 }
 
 export interface FileUploadState {
+  id?: string;
   fileName: string;
   progress: number;
   status: 'idle' | 'uploading' | 'success' | 'error';
@@ -58,25 +59,34 @@ const EXTENSION_TO_MIME_TYPE: Record<string, string> = {
   '.mp3': 'audio/mpeg',
 };
 
-export function useFileUploader(options: UseFileUploaderOptions = {}) {
+export function useFileUploader(options?: UseFileUploaderOptions) {
   const { uploads, setUploads } = useGlobalUploads();
-  const opts = useMemo(() => ({ ...DEFAULT_OPTIONS, ...options }), [options]);
+  const opts = useMemo(
+    () => ({
+      maxSize: options?.maxSize ?? DEFAULT_OPTIONS.maxSize!,
+      allowedTypes: options?.allowedTypes ?? DEFAULT_OPTIONS.allowedTypes!,
+    }),
+    [options?.maxSize, options?.allowedTypes]
+  );
 
   const validateFile = useCallback(
     (file: File): { valid: boolean; message?: string } => {
-      if (file.size > opts.maxSize!) {
+      if (file.size > opts.maxSize) {
         return {
           valid: false,
-          message: `File quá lớn. Tối đa ${(opts.maxSize! / 1024 / 1024).toFixed(0)}MB (file: ${(file.size / 1024 / 1024).toFixed(2)}MB)`,
+          message: `File quá lớn. Tối đa ${(opts.maxSize / 1024 / 1024).toFixed(0)}MB (file: ${(file.size / 1024 / 1024).toFixed(2)}MB)`,
         };
       }
-      const fileExtension = '.' + file.name.split('.').pop()?.toLowerCase();
-      const detectedMimeType = EXTENSION_TO_MIME_TYPE[fileExtension];
-      const isMimeTypeValid = opts.allowedTypes!.includes(file.type) || (detectedMimeType && opts.allowedTypes!.includes(detectedMimeType));
+      const lastDot = file.name.lastIndexOf('.');
+      const fileExtension = lastDot > 0 ? file.name.slice(lastDot).toLowerCase() : '';
+      const detectedMimeType = fileExtension ? EXTENSION_TO_MIME_TYPE[fileExtension] : undefined;
+      const isMimeTypeValid =
+        opts.allowedTypes.includes(file.type) ||
+        Boolean(detectedMimeType && opts.allowedTypes.includes(detectedMimeType));
       if (!isMimeTypeValid) {
         return {
           valid: false,
-          message: `Định dạng không hỗ trợ: ${fileExtension}. Hỗ trợ: PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, JPG, PNG, MP4, MP3`,
+          message: `Định dạng không hỗ trợ: ${fileExtension || file.type || 'unknown'}. Hỗ trợ: PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, JPG, PNG, MP4, MP3`,
         };
       }
       return { valid: true };
@@ -87,42 +97,39 @@ export function useFileUploader(options: UseFileUploaderOptions = {}) {
   const uploadFile = useCallback(
     async (file: File, chatId?: string): Promise<FileUploadResult | null> => {
       const validation = validateFile(file);
+      const uploadId = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+
       if (!validation.valid) {
-        const uploadState: FileUploadState = {
-          fileName: file.name,
-          progress: 0,
-          status: 'error',
-          message: validation.message,
-        };
-        setUploads((prev) => [...prev, uploadState]);
+        setUploads((prev) => [
+          ...prev,
+          {
+            id: uploadId,
+            fileName: file.name,
+            progress: 0,
+            status: 'error',
+            message: validation.message,
+          },
+        ]);
         return null;
       }
 
-      const channelId = chatId || process.env.NEXT_PUBLIC_TELEGRAM_CHANNEL_ID || '-1003810443754';
-      if (!channelId || channelId.trim() === '') {
-        const uploadState: FileUploadState = {
-          fileName: file.name,
-          progress: 0,
-          status: 'error',
-          message: 'Telegram Channel ID is not configured',
-        };
-        setUploads((prev) => [...prev, uploadState]);
-        return null;
-      }
-
-      const uploadIndex = uploads.length;
-      const isChunked = needsChunking(file.size);
+      const channelId = chatId || process.env.NEXT_PUBLIC_TELEGRAM_CHANNEL_ID || '';
       const chunkCount = calculateChunks(file.size);
 
       setUploads((prev) => [
         ...prev,
         {
+          id: uploadId,
           fileName: file.name,
           progress: 0,
           status: 'uploading',
-          message: isChunked ? `Chia nhỏ file thành ${chunkCount} phần...` : undefined,
+          message: chunkCount > 1 ? `Chia nhỏ file thành ${chunkCount} phần...` : undefined,
         },
       ]);
+
+      const patchUpload = (patch: Partial<FileUploadState>) => {
+        setUploads((prev) => prev.map((item) => (item.id === uploadId ? { ...item, ...patch } : item)));
+      };
 
       try {
         let botIndex = 1;
@@ -136,60 +143,49 @@ export function useFileUploader(options: UseFileUploaderOptions = {}) {
           console.error('Failed to pre-fetch bot index', e);
         }
 
-        const fileIds = await uploadFileWithChunking(file, channelId, (progress, message) => {
-          setUploads((prev) => {
-            const updated = [...prev];
-            updated[uploadIndex] = {
-              ...updated[uploadIndex],
+        const fileIds = await uploadFileWithChunking(
+          file,
+          channelId,
+          (progress, message) => {
+            patchUpload({
               progress,
-              message: message || (isChunked ? `Đang upload... (${progress}%)` : undefined),
-            };
-            return updated;
-          });
-        }, botIndex);
+              message: message || (chunkCount > 1 ? `Đang upload... (${progress}%)` : undefined),
+            });
+          },
+          botIndex
+        );
 
         if (!fileIds || fileIds.length === 0) {
           throw new Error('Upload thất bại - không nhận được file_id từ Telegram');
         }
 
-        const firstFileId = fileIds[0];
+        const isChunked = fileIds.length > 1;
+        const storedFilePath = isChunked ? `chunk:${fileIds.join(',')}` : fileIds[0];
+
         const result: FileUploadResult = {
-          file_id: firstFileId,
-          file_unique_id: firstFileId,
+          file_id: storedFilePath,
+          file_unique_id: fileIds[0],
           file_name: file.name,
           file_size: file.size,
           message_id: 0,
           telegram_bot_index: botIndex,
         };
 
-        if (isChunked) {
-          result.file_id = `chunk:${fileIds.join(',')}`;
-        }
-
-        setUploads((prev) => {
-          const updated = [...prev];
-          updated[uploadIndex] = {
-            ...updated[uploadIndex],
-            status: 'success',
-            progress: 100,
-            message: isChunked ? `✓ Upload thành công! (${chunkCount} phần)` : '✓ Upload thành công!',
-            result,
-          };
-          return updated;
+        patchUpload({
+          status: 'success',
+          progress: 100,
+          message: isChunked ? `✓ Upload thành công! (${fileIds.length} phần)` : '✓ Upload thành công!',
+          result,
         });
 
         return result;
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Upload failed';
-        setUploads((prev) => {
-          const updated = [...prev];
-          updated[uploadIndex] = { ...updated[uploadIndex], status: 'error', message };
-          return updated;
-        });
+        patchUpload({ status: 'error', message });
         return null;
       }
     },
-    [validateFile, setUploads, uploads.length]
+    [validateFile, setUploads]
   );
 
   const clearUploads = useCallback(() => setUploads([]), [setUploads]);

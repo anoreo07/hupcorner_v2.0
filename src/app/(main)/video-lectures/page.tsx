@@ -7,6 +7,7 @@ import { getVideoLectures } from '@/lib/user';
 import type { VideoLecture } from '@/types/database';
 import toast from 'react-hot-toast';
 import { Loader2, Play } from 'lucide-react';
+import { isPharmacyOrAdmin } from '@/lib/auth-helpers';
 
 export default function VideoLecturesPage() {
   const { data: session, status } = useSession();
@@ -16,7 +17,7 @@ export default function VideoLecturesPage() {
   const [selectedVideo, setSelectedVideo] = useState<string | null>(null);
 
   const user = session?.user as any;
-  const canAccess = user?.role === 'PHARMACY_STUDENT' || user?.role === 'ADMIN';
+  const canAccess = isPharmacyOrAdmin(user?.role);
 
   useEffect(() => {
     if (status === 'unauthenticated') {
@@ -54,8 +55,19 @@ export default function VideoLecturesPage() {
   }
 
   const getYoutubeId = (url: string) => {
-    const match = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([^&?]+)/);
-    return match ? match[1] : null;
+    try {
+      const parsed = new URL(url.trim());
+      const host = parsed.hostname.toLowerCase();
+      if (host === 'youtu.be') return parsed.pathname.slice(1).split('/')[0] || null;
+      if (host === 'youtube.com' || host === 'www.youtube.com' || host === 'm.youtube.com') {
+        if (parsed.pathname === '/watch') return parsed.searchParams.get('v');
+        const m = parsed.pathname.match(/^\/(?:shorts|embed|live)\/([^/?#]+)/);
+        if (m) return m[1];
+      }
+      return null;
+    } catch {
+      return null;
+    }
   };
 
   return (

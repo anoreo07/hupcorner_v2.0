@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { DocumentWithMajor } from '@/types/database';
 import { InfoRow } from '@/components/editorial/info-row';
 import { StarRating } from '@/components/ui/star-rating';
-import { supabase, getDocumentReviews } from '@/lib/supabase';
+import { supabase, getDocumentReviews, submitSiteReview } from '@/lib/supabase';
 import { downloadFileParallel } from '@/utils/file-chunking';
 import { toast } from 'react-hot-toast';
 import dayjs from 'dayjs';
@@ -55,6 +55,21 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
     loadReviews();
   }, [document.id]);
 
+  useEffect(() => {
+    if (!isLoggedIn) {
+      setBookmarked(false);
+      return;
+    }
+    fetch('/api/user/bookmarks', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((list) => {
+        if (Array.isArray(list)) {
+          setBookmarked(list.some((bm: any) => bm.document_id === document.id));
+        }
+      })
+      .catch(() => {});
+  }, [isLoggedIn, document.id]);
+
   const loadReviews = async () => {
     try {
       const reviews = await getDocumentReviews(document.title);
@@ -78,11 +93,19 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
     if (!user) return;
     try {
       if (bookmarked) {
-        await fetch('/api/user/bookmarks/manage', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ documentId: document.id }) });
+        const res = await fetch(`/api/user/bookmarks/manage?documentId=${encodeURIComponent(document.id)}`, {
+          method: 'DELETE',
+        });
+        if (!res.ok) throw new Error();
         setBookmarked(false);
         toast.success('Đã bỏ lưu tài liệu');
       } else {
-        await fetch('/api/user/bookmarks/manage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ documentId: document.id }) });
+        const res = await fetch('/api/user/bookmarks/manage', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ documentId: document.id }),
+        });
+        if (!res.ok) throw new Error();
         setBookmarked(true);
         toast.success('Đã lưu tài liệu');
       }
@@ -121,7 +144,8 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
     if (isOffice) {
       const origin = typeof window !== 'undefined' ? window.location.origin : '';
       if (origin.includes('localhost') || origin.includes('127.0.0.1')) return rawUrl;
-      return `https://docs.google.com/gview?url=${encodeURIComponent(origin + rawUrl)}&embedded=true`;
+      const absoluteUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `${origin}${rawUrl}`;
+      return `https://docs.google.com/gview?url=${encodeURIComponent(absoluteUrl)}&embedded=true`;
     }
 
     return rawUrl;
@@ -155,32 +179,13 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
     if (!feedbackRating) { toast.error('Vui lòng chọn số sao'); return; }
     setSubmittingFeedback(true);
     try {
-      const ipResponse = await fetch('https://api.ipify.org?format=json');
-      const { ip } = await ipResponse.json();
-
-      // Rate limit: max 5 reviews per minute per document per IP
-      const oneMinuteAgo = new Date(Date.now() - 60 * 1000).toISOString();
-      const { count, error: countError } = await supabase
-        .from('site_reviews')
-        .select('*', { count: 'exact', head: true })
-        .eq('title', `Đánh giá: ${document.title}`)
-        .eq('ip_address', ip)
-        .gt('created_at', oneMinuteAgo);
-
-      if (countError) throw countError;
-      if (count && count >= 5) {
-        toast.error('Bạn đã gửi quá nhiều đánh giá. Vui lòng chờ 10 phút sau mới có thể đánh giá tiếp.');
-        setSubmittingFeedback(false);
-        return;
-      }
-
-      await supabase.from('site_reviews').insert([{
+      await submitSiteReview({
         rating: feedbackRating,
         title: `Đánh giá: ${document.title}`,
-        content: feedbackText || 'Không có nhận xét',
-        ip_address: ip,
+        content: feedbackText.trim() || 'Không có nhận xét',
         is_anonymous: true,
-      }]);
+        is_document_review: true,
+      });
       toast.success('Cảm ơn bạn đã đánh giá!');
       setFeedbackRating(0);
       setFeedbackText('');
@@ -398,7 +403,7 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
             {documentReviews.map((review) => (
               <div key={review.id} className="border border-ink/20 p-4">
                 <div className="flex items-center gap-3 mb-2">
-                  <StarRating value={review.rating} size={14} />
+                  <StarRating value={review.rating} readonly size={14} />
                   <span className="font-mono text-meta text-ink-lighter">
                     {dayjs(review.created_at).format('DD/MM/YYYY')}
                   </span>

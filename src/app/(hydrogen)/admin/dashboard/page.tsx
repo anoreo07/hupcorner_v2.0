@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Pagination } from '@/components/ui/pagination';
 import { Loading } from '@/components/ui/loading';
 import { ArrowLeft, Eye, Download, Check, X, Trash2, RefreshCw, FileText } from 'lucide-react';
+import { isAdminRole } from '@/lib/auth-helpers';
 
 const documentTypeLabels: Record<DocumentType, string> = {
   EXAM: 'Đề thi', SLIDE: 'Bài giảng', TEXTBOOK: 'Giáo trình', OUTLINE: 'Đề cương', OTHER: 'Khác',
@@ -39,18 +40,19 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     if (status === 'loading') return;
-    if (!session || (session.user as any)?.role !== 'admin') { router.push('/admin/login'); return; }
+    if (!session || !isAdminRole((session.user as any)?.role)) { router.push('/admin/login'); return; }
     loadDocuments();
   }, [status, session, router, loadDocuments]);
 
   useEffect(() => {
+    if (status !== 'authenticated' || !session || !isAdminRole((session.user as any)?.role)) return;
     const interval = setInterval(() => loadDocuments(true), 15000);
     let bc: BroadcastChannel | null = null;
     try { bc = new BroadcastChannel('documents'); bc.onmessage = () => loadDocuments(true); } catch {}
     const handleStorage = (e: StorageEvent) => { if (e.key === 'documents-updated') loadDocuments(true); };
     window.addEventListener('storage', handleStorage);
     return () => { clearInterval(interval); bc?.close(); window.removeEventListener('storage', handleStorage); };
-  }, [loadDocuments]);
+  }, [status, session, loadDocuments]);
 
   const handleApprove = async (id: string) => {
     setActionId(id);
@@ -93,7 +95,7 @@ export default function AdminDashboardPage() {
   };
 
   if (status === 'loading') return <Loading className="min-h-screen" />;
-  if (!session || (session.user as any)?.role !== 'admin') return null;
+  if (!session || !isAdminRole((session.user as any)?.role)) return null;
 
   return (
     <div className="min-h-screen bg-paper">

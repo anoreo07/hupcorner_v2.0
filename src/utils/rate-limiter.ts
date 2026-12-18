@@ -12,18 +12,30 @@ export function getClientIp(headers: Record<string, string | string[] | undefine
     const ip = Array.isArray(forwarded) ? forwarded[0] : forwarded.split(',')[0];
     return ip?.trim() || 'unknown';
   }
+  const realIp = headers['x-real-ip'];
+  if (realIp) {
+    return (Array.isArray(realIp) ? realIp[0] : realIp).trim() || 'unknown';
+  }
   return 'unknown';
 }
 
 export function checkRateLimit(
-  clientIp: string,
+  key: string,
   limit: { windowMs: number; max: number }
 ): { success: boolean; message?: string; resetTime: number } {
   const now = Date.now();
-  const entry = rateMap.get(clientIp);
+
+  // Opportunistic cleanup to prevent unbounded memory growth
+  if (rateMap.size > 2000) {
+    for (const [k, v] of rateMap.entries()) {
+      if (now > v.reset) rateMap.delete(k);
+    }
+  }
+
+  const entry = rateMap.get(key);
 
   if (!entry || now > entry.reset) {
-    rateMap.set(clientIp, { count: 1, reset: now + limit.windowMs });
+    rateMap.set(key, { count: 1, reset: now + limit.windowMs });
     return { success: true, resetTime: now + limit.windowMs };
   }
 

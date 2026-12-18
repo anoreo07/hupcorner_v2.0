@@ -1,17 +1,18 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
+import { isAdminRole } from '@/lib/auth-helpers';
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Admin routes protection
-  if (pathname.startsWith('/admin')) {
+  // Admin pages & API routes protection
+  if (pathname.startsWith('/admin') || pathname.startsWith('/api/admin')) {
     if (pathname === '/admin/login' || pathname.startsWith('/admin/login/')) {
       return NextResponse.next();
     }
 
     const token = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET });
-    if (!token || (token as any).role !== 'admin') {
+    if (!token || !isAdminRole((token as any).role)) {
       if (pathname.startsWith('/api')) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
       }
@@ -28,5 +29,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/', '/admin/:path*'],
+  matcher: ['/', '/admin/:path*', '/api/admin/:path*'],
 };

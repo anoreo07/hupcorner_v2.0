@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { Dialog } from '@/components/ui/dialog';
 import { useUploadModal } from '@/hooks/use-upload-modal';
+import { isPharmacyOrAdmin } from '@/lib/auth-helpers';
 import { uploadFileWithChunking, needsChunking, calculateChunks } from '@/utils/file-chunking';
 import { uploadDocument, getMajors, getSubjects } from '@/lib/supabase';
 import { Upload, File as FileIcon, X, Check, Loader2, Search, BookOpen, Video, ArrowLeft, Image, Archive } from 'lucide-react';
@@ -25,7 +26,19 @@ function isValidAcademicYear(value: string): boolean {
 }
 
 function isValidYoutubeUrl(value: string): boolean {
-  return /(?:youtube\.com\/watch\?v=|youtu\.be\/)([^&?]+)/.test(value);
+  try {
+    const parsed = new URL(value.trim());
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'youtu.be') return parsed.pathname.length > 1;
+    if (host === 'youtube.com' || host === 'www.youtube.com' || host === 'm.youtube.com') {
+      if (parsed.pathname === '/watch') return Boolean(parsed.searchParams.get('v'));
+      return /^\/(shorts|embed|live)\/[^/?#]+/.test(parsed.pathname);
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 export function UploadModal() {
@@ -33,7 +46,7 @@ export function UploadModal() {
   const user = session?.user as any;
   const isLoggedIn = !!user;
   const role = user?.role;
-  const isPharmacyStudent = role === 'PHARMACY_STUDENT' || role === 'ADMIN';
+  const isPharmacyStudent = isPharmacyOrAdmin(role);
   const { isOpen, closeModal, uploadType } = useUploadModal();
   const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -168,6 +181,29 @@ export function UploadModal() {
     return /\.(jpg|jpeg|png|webp|gif)$/i.test(file.name);
   }
 
+  async function imageToPngBytes(file: File): Promise<Uint8Array> {
+    const bitmapUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new window.Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Không thể đọc ảnh'));
+        el.src = bitmapUrl;
+      });
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth || img.width;
+      canvas.height = img.naturalHeight || img.height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Không thể khởi tạo canvas');
+      ctx.drawImage(img, 0, 0);
+      const pngBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!pngBlob) throw new Error('Không thể chuyển đổi ảnh sang PNG');
+      return new Uint8Array(await pngBlob.arrayBuffer());
+    } finally {
+      URL.revokeObjectURL(bitmapUrl);
+    }
+  }
+
   async function processMultipleFiles(files: File[]): Promise<{ blob: Blob; fileName: string; mimeType: string }> {
     const allImages = files.every(isImageFile);
 
@@ -175,17 +211,30 @@ export function UploadModal() {
       setUploadMessage('Đang tạo file PDF từ ảnh...');
       const pdfDoc = await PDFDocument.create();
       for (const file of files) {
-        const buffer = await file.arrayBuffer();
-        const isPng = file.type === 'image/png' || file.name.toLowerCase().endsWith('.png');
-        const image = isPng
-          ? await pdfDoc.embedPng(buffer)
-          : await pdfDoc.embedJpg(buffer);
+        const lowerName = file.name.toLowerCase();
+        const isPng = file.type === 'image/png' || lowerName.endsWith('.png');
+        const isJpg =
+          file.type === 'image/jpeg' ||
+          file.type === 'image/jpg' ||
+          lowerName.endsWith('.jpg') ||
+          lowerName.endsWith('.jpeg');
+
+        let image;
+        if (isPng) {
+          image = await pdfDoc.embedPng(await file.arrayBuffer());
+        } else if (isJpg) {
+          image = await pdfDoc.embedJpg(await file.arrayBuffer());
+        } else {
+          const pngBytes = await imageToPngBytes(file);
+          image = await pdfDoc.embedPng(pngBytes);
+        }
         const page = pdfDoc.addPage([image.width, image.height]);
         page.drawImage(image, { x: 0, y: 0, width: image.width, height: image.height });
       }
       const pdfBytes = await pdfDoc.save();
       const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
-      return { blob, fileName: `${title}.pdf`, mimeType: 'application/pdf' };
+      const safeTitle = title.trim().replace(/[\\/:*?"<>|]/g, '_') || 'tai-lieu';
+      return { blob, fileName: `${safeTitle}.pdf`, mimeType: 'application/pdf' };
     }
 
     setUploadMessage('Đang nén file...');
@@ -195,7 +244,8 @@ export function UploadModal() {
       zip.file(file.name, buffer);
     }
     const blob = await zip.generateAsync({ type: 'blob' });
-    return { blob, fileName: `${title}.zip`, mimeType: 'application/zip' };
+    const safeTitle = title.trim().replace(/[\\/:*?"<>|]/g, '_') || 'tai-lieu';
+    return { blob, fileName: `${safeTitle}.zip`, mimeType: 'application/zip' };
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -224,7 +274,7 @@ export function UploadModal() {
           pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
           jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
         };
-        actualMimeType = ext ? (mimeMap[ext] || null) : null;
+        actualMimeType = ext ? (mimeMap[ext] || uploadFile.type || null) : (uploadFile.type || null);
       } else {
         const { blob, fileName, mimeType } = await processMultipleFiles(selectedFiles);
         uploadFile = new File([blob], fileName, { type: mimeType });
@@ -256,12 +306,13 @@ export function UploadModal() {
 
       if (!fileIds || fileIds.length === 0) throw new Error('Upload thất bại');
 
-      const fileId = isChunked ? `chunk:${fileIds.join(',')}` : fileIds[0];
+      const isChunkedResult = fileIds.length > 1;
+      const fileId = isChunkedResult ? `chunk:${fileIds.join(',')}` : fileIds[0];
       setUploadProgress(100);
       setUploadMessage('Đang lưu thông tin...');
 
       await uploadDocument({
-        title,
+        title: title.trim(),
         document_type: documentType,
         storage_provider: 'telegram',
         file_path: fileId,
@@ -275,6 +326,7 @@ export function UploadModal() {
         lecturer_name: lecturerName || null,
         description: description || null,
         telegram_bot_index: botIndex,
+        is_anonymous: isLoggedIn ? anonymous : true,
         uploader_name: isLoggedIn ? (anonymous ? 'Người dùng ẩn danh' : (user?.username || null)) : 'Người dùng ẩn danh',
       });
 

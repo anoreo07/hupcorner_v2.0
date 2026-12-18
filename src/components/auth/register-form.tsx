@@ -114,10 +114,26 @@ export function RegisterForm() {
     setError('');
 
     try {
+      const payload: Record<string, any> = {
+        email: email.trim().toLowerCase(),
+        password,
+        name: name.trim(),
+        username: username.trim(),
+        description: description.trim() || undefined,
+      };
+
+      if (role === 'PHARMACY_STUDENT') {
+        payload.verification = {
+          full_name: (verifyData?.full_name || name).trim(),
+          student_id: (verifyData?.student_id || '').trim(),
+          id_card_image: (verifyData?.id_card_image || '').trim(),
+        };
+      }
+
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, name, username }),
+        body: JSON.stringify(payload),
       });
 
       if (!res.ok) {
@@ -127,29 +143,8 @@ export function RegisterForm() {
         return;
       }
 
-      const createdUser = await res.json();
-
-      if (role === 'PHARMACY_STUDENT') {
-        const verifyRes = await fetch('/api/auth/student-verification', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email,
-            full_name: verifyData?.full_name || name,
-            student_id: verifyData?.student_id || '',
-            id_card_image: verifyData?.id_card_image || '',
-          }),
-        });
-
-        if (!verifyRes.ok) {
-          setError('Tài khoản đã tạo nhưng gửi xác nhận thất bại. Vui lòng liên hệ admin.');
-          setLoading(false);
-          return;
-        }
-      }
-
       const result = await signIn('credentials', {
-        email,
+        email: email.trim().toLowerCase(),
         password,
         redirect: false,
       });

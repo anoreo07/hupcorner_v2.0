@@ -9,6 +9,7 @@ import { getSubjects, uploadDocument } from '@/lib/supabase';
 import { Subject, DocumentType } from '@/types/database';
 import { useFileUploader } from '@/hooks/use-file-uploader';
 import { ArrowLeft, Search } from 'lucide-react';
+import { isAdminRole } from '@/lib/auth-helpers';
 
 export default function AdminExamPrepUploadPage() {
   const router = useRouter();
@@ -25,7 +26,7 @@ export default function AdminExamPrepUploadPage() {
 
   useEffect(() => {
     if (status === 'loading') return;
-    if (!session || (session.user as any)?.role !== 'admin') { router.push('/admin/login'); return; }
+    if (!session || !isAdminRole((session.user as any)?.role)) { router.push('/admin/login'); return; }
     getSubjects().then(setSubjects).catch(console.error);
   }, [status, session, router]);
 
@@ -53,6 +54,7 @@ export default function AdminExamPrepUploadPage() {
         file_name: uploadResult.file_name,
         file_size: uploadResult.file_size,
         mime_type: selectedFile.type || null,
+        telegram_bot_index: uploadResult.telegram_bot_index || 1,
         status: 'APPROVED',
       });
 
@@ -67,7 +69,7 @@ export default function AdminExamPrepUploadPage() {
   };
 
   if (status === 'loading') return null;
-  if (!session || (session.user as any)?.role !== 'admin') return null;
+  if (!session || !isAdminRole((session.user as any)?.role)) return null;
 
   return (
     <div className="min-h-screen bg-paper">

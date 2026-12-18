@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/auth-options';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
+import { isAdminRole, isValidUuid } from '@/lib/auth-helpers';
 
 export async function PUT(
   request: Request,
@@ -10,7 +11,7 @@ export async function PUT(
   const { id: verificationId } = await params;
   try {
     const session = await getServerSession(authOptions);
-    if (!session || (session.user as any)?.role !== 'admin') {
+    if (!session || !isAdminRole((session.user as any)?.role)) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
@@ -22,39 +23,51 @@ export async function PUT(
     }
 
     const adminId = (session.user as any).id;
+    const reviewedBy = isValidUuid(adminId) ? adminId : null;
     const supabase = getSupabaseAdmin();
 
-    // Get the verification record
-    const { data: verification } = await (supabase.from('student_verifications') as any)
+    const { data: verification, error: findError } = await (supabase.from('student_verifications') as any)
       .select('*')
       .eq('id', verificationId)
-      .single();
+      .maybeSingle();
+
+    if (findError) throw findError;
 
     if (!verification) {
       return NextResponse.json({ error: 'Không tìm thấy yêu cầu xác nhận' }, { status: 404 });
     }
 
-    // Update verification status
+    if (verification.status !== 'PENDING') {
+      return NextResponse.json({ error: 'Yêu cầu xác nhận này đã được xử lý trước đó' }, { status: 400 });
+    }
+
     const { error: updateError } = await (supabase.from('student_verifications') as any)
       .update({
         status,
-        reviewed_by: adminId,
+        reviewed_by: reviewedBy,
         reviewed_at: new Date().toISOString(),
       })
       .eq('id', verificationId);
 
     if (updateError) throw updateError;
 
-    // If approved, update user role to PHARMACY_STUDENT
     if (status === 'APPROVED') {
-      const { error: roleError } = await (supabase.from('users') as any)
-        .update({
-          role: 'PHARMACY_STUDENT',
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', verification.user_id);
+      const { data: targetUser } = await (supabase.from('users') as any)
+        .select('role')
+        .eq('id', verification.user_id)
+        .maybeSingle();
 
-      if (roleError) throw roleError;
+      // Do not downgrade an existing ADMIN account
+      if (targetUser && !isAdminRole(targetUser.role)) {
+        const { error: roleError } = await (supabase.from('users') as any)
+          .update({
+            role: 'PHARMACY_STUDENT',
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', verification.user_id);
+
+        if (roleError) throw roleError;
+      }
     }
 
     return NextResponse.json({ message: status === 'APPROVED' ? 'Đã xác nhận' : 'Đã từ chối' });

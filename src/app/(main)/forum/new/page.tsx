@@ -1,16 +1,16 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { createForumThread } from '@/lib/user';
-import { uploadFileWithChunking, needsChunking } from '@/utils/file-chunking';
+import { uploadFileWithChunking } from '@/utils/file-chunking';
 import { ArrowLeft, Loader2, Send, ImageIcon, X, Eye, Heart, MessageCircle } from 'lucide-react';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 
 export default function NewThreadPage() {
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
   const router = useRouter();
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -21,10 +21,27 @@ export default function NewThreadPage() {
   const [imageUploading, setImageUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  if (!session?.user) {
-    router.push('/login');
-    return null;
+  useEffect(() => {
+    if (status === 'unauthenticated') {
+      router.push('/login');
+    }
+  }, [status, router]);
+
+  useEffect(() => {
+    return () => {
+      if (imagePreview) URL.revokeObjectURL(imagePreview);
+    };
+  }, [imagePreview]);
+
+  if (status === 'loading') {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-paper">
+        <Loader2 size={32} className="animate-spin text-ink-lighter" />
+      </div>
+    );
   }
+
+  if (!session?.user) return null;
 
   const user = session.user as any;
 
@@ -42,6 +59,7 @@ export default function NewThreadPage() {
       return;
     }
 
+    if (imagePreview) URL.revokeObjectURL(imagePreview);
     setImageFile(file);
     setImagePreview(URL.createObjectURL(file));
   };
@@ -53,12 +71,12 @@ export default function NewThreadPage() {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const uploadImage = async (): Promise<string | null> => {
+  const uploadImage = async (): Promise<{ fileId: string; botIndex: number } | null> => {
     if (!imageFile) return null;
 
     setImageUploading(true);
     try {
-      const channelId = process.env.NEXT_PUBLIC_TELEGRAM_CHANNEL_ID || '-1003810443754';
+      const channelId = process.env.NEXT_PUBLIC_TELEGRAM_CHANNEL_ID || '';
       let botIndex = 1;
       try {
         const res = await fetch('/api/telegram/upload-proxy');
@@ -71,12 +89,8 @@ export default function NewThreadPage() {
       const fileIds = await uploadFileWithChunking(imageFile, channelId, undefined, botIndex);
       if (!fileIds || fileIds.length === 0) throw new Error('Upload thất bại');
 
-      const fileId = fileIds[0];
-      const isChunked = needsChunking(imageFile.size);
-      return isChunked ? `chunk:${fileIds.join(',')}` : fileId;
-    } catch (err) {
-      toast.error('Không thể tải ảnh lên');
-      return null;
+      const storedPath = fileIds.length > 1 ? `chunk:${fileIds.join(',')}` : fileIds[0];
+      return { fileId: storedPath, botIndex };
     } finally {
       setImageUploading(false);
     }
@@ -84,19 +98,28 @@ export default function NewThreadPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title || !content) {
+    if (!title.trim() || !content.trim()) {
       setError('Vui lòng điền đầy đủ thông tin');
       return;
     }
     setLoading(true);
     setError('');
     try {
-      const imageUrl = await uploadImage();
-      await createForumThread(title, content, imageUrl || undefined);
+      let uploaded: { fileId: string; botIndex: number } | null = null;
+      if (imageFile) {
+        try {
+          uploaded = await uploadImage();
+        } catch {
+          toast.error('Không thể tải ảnh lên. Vui lòng thử lại.');
+          setLoading(false);
+          return;
+        }
+      }
+      await createForumThread(title.trim(), content.trim(), uploaded?.fileId, uploaded?.botIndex);
       router.push('/forum');
       router.refresh();
-    } catch {
-      setError('Không thể tạo bài viết');
+    } catch (err: any) {
+      setError(err?.message || 'Không thể tạo bài viết');
     } finally {
       setLoading(false);
     }

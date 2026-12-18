@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useSession, signOut } from 'next-auth/react';
 import Link from 'next/link';
 import { toast } from 'react-hot-toast';
+import { isAdminRole } from '@/lib/auth-helpers';
 
 const modules = [
   { title: 'Kiểm duyệt tài liệu', description: 'Xem xét và phê duyệt tài liệu do sinh viên gửi lên.', href: '/admin/dashboard', label: 'Mô-đun chính' },
@@ -12,6 +13,7 @@ const modules = [
   { title: 'Tải lên tài liệu môn học', description: 'Tải lên tài liệu đã duyệt vào các môn học.', href: '/admin/subjects/upload', label: 'Nội dung học thuật' },
   { title: 'Thông báo', description: 'Đăng thông báo hiển thị trên trang chủ.', href: '/admin/notifications', label: 'Truyền thông' },
   { title: 'Tải lên đề cương ôn thi', description: 'Tải lên đề cương ôn thi cho sinh viên.', href: '/admin/exam-prep/upload', label: 'Ôn thi' },
+  { title: 'Đánh giá & Phản hồi', description: 'Xem và trả lời các góp ý, đánh giá từ sinh viên.', href: '/feedback', label: 'Cộng đồng' },
 ];
 
 export default function AdminPortalPage() {
@@ -20,7 +22,7 @@ export default function AdminPortalPage() {
 
   useEffect(() => {
     if (status === 'loading') return;
-    if (!session || (session.user as any)?.role !== 'admin') {
+    if (!session || !isAdminRole((session.user as any)?.role)) {
       router.push('/admin/login');
     }
   }, [status, session, router]);
@@ -39,7 +41,7 @@ export default function AdminPortalPage() {
     );
   }
 
-  if (!session || (session.user as any)?.role !== 'admin') return null;
+  if (!session || !isAdminRole((session.user as any)?.role)) return null;
 
   return (
     <div className="min-h-screen bg-paper">

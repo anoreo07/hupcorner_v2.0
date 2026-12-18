@@ -2,11 +2,12 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { deleteMessageFromTelegram, parseTelegramFilePath } from '@/lib/telegram';
+import { isAdminRole } from '@/lib/auth-helpers';
 
 export async function DELETE(req: NextRequest) {
   try {
     const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
-    if (!token || (token as any).role !== 'admin') {
+    if (!token || !isAdminRole((token as any).role)) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
@@ -18,9 +19,16 @@ export async function DELETE(req: NextRequest) {
     if (docError || !doc) return NextResponse.json({ error: 'Document not found' }, { status: 404 });
 
     if (doc.storage_provider === 'telegram' && doc.file_path) {
+      const botIndex = doc.telegram_bot_index || 1;
       const { chunks } = parseTelegramFilePath(doc.file_path);
       for (const chunk of chunks) {
-        if (chunk.messageId) await deleteMessageFromTelegram(chunk.messageId);
+        if (chunk.messageId) {
+          try {
+            await deleteMessageFromTelegram(chunk.messageId, botIndex);
+          } catch (tgErr) {
+            console.error('Telegram cleanup failed during delete:', tgErr);
+          }
+        }
       }
     }
 

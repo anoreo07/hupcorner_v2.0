@@ -15,7 +15,7 @@ dayjs.locale('vi');
 
 export default function ForumPage() {
   const { data: session } = useSession();
-  const [threads, setThreads] = useState<(ForumThread & { users?: User })[]>([]);
+  const [threads, setThreads] = useState<(ForumThread & { users?: Partial<User> })[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCharacter, setShowCharacter] = useState(true);
   const [fadingOut, setFadingOut] = useState(false);

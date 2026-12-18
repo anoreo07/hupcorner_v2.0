@@ -8,9 +8,11 @@ export interface FileUploadResult {
   file_name: string;
   file_size: number;
   message_id: number;
+  telegram_bot_index?: number;
 }
 
 export interface FileUploadState {
+  id?: string;
   fileName: string;
   progress: number;
   status: 'idle' | 'uploading' | 'success' | 'error';
@@ -25,24 +27,20 @@ export function useGlobalUploads() {
 
   const addUpload = (upload: FileUploadState) => {
     setUploads((prev) => [...prev, upload]);
-    return uploads.length;
   };
 
-  const updateUpload = (index: number, update: Partial<FileUploadState>) => {
+  const updateUpload = (index: number, patch: Partial<FileUploadState>) => {
     setUploads((prev) => {
-      const next = [...prev];
-      if (next[index]) {
-        next[index] = { ...next[index], ...update };
+      const updated = [...prev];
+      if (updated[index]) {
+        updated[index] = { ...updated[index], ...patch };
       }
-      return next;
+      return updated;
     });
   };
 
   const clearUploads = () => setUploads([]);
-
-  const removeUpload = (index: number) => {
-    setUploads((prev) => prev.filter((_, i) => i !== index));
-  };
+  const removeUpload = (index: number) => setUploads((prev) => prev.filter((_, i) => i !== index));
 
   return { uploads, setUploads, addUpload, updateUpload, clearUploads, removeUpload };
 }

@@ -2,6 +2,9 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/auth-options';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
+import { isAdminRole, isValidUuid } from '@/lib/auth-helpers';
+
+const SAFE_AUTHOR_SELECT = 'id, name, username, avatar_url, role';
 
 const sa = () => getSupabaseAdmin() as any;
 const db = (table: string) => sa().from(table);
@@ -19,12 +22,12 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const threadId = searchParams.get('threadId');
-    if (!threadId) {
-      return NextResponse.json({ error: 'Missing threadId' }, { status: 400 });
+    if (!threadId || !isValidUuid(threadId)) {
+      return NextResponse.json({ error: 'Invalid threadId' }, { status: 400 });
     }
 
     const { data, error } = await db('forum_comments')
-      .select('*, users!inner(*)')
+      .select(`*, users!inner(${SAFE_AUTHOR_SELECT})`)
       .eq('thread_id', threadId)
       .order('created_at', { ascending: true });
 
@@ -32,7 +35,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
     return NextResponse.json(data || []);
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }
@@ -45,26 +48,36 @@ export async function POST(request: Request) {
     }
 
     const userId = (session.user as any).id;
-    const body = await request.json();
-    const { thread_id, content } = body;
+    if (!isValidUuid(userId)) {
+      return NextResponse.json({ error: 'Tài khoản quản trị hệ thống không thể bình luận trực tiếp' }, { status: 400 });
+    }
 
-    if (!thread_id || !content) {
+    const body = await request.json();
+    const threadId = body?.thread_id;
+    const rawContent = body?.content;
+
+    if (!isValidUuid(threadId) || typeof rawContent !== 'string' || !rawContent.trim()) {
       return NextResponse.json({ error: 'Vui lòng điền đầy đủ thông tin' }, { status: 400 });
     }
 
+    const content = rawContent.trim();
+    if (content.length > 3000) {
+      return NextResponse.json({ error: 'Bình luận quá dài (tối đa 3.000 ký tự)' }, { status: 400 });
+    }
+
     const { data: comment, error: commentError } = await db('forum_comments')
-      .insert({ thread_id, user_id: userId, content })
-      .select()
+      .insert({ thread_id: threadId, user_id: userId, content })
+      .select(`*, users!inner(${SAFE_AUTHOR_SELECT})`)
       .single();
 
     if (commentError) {
       return NextResponse.json({ error: 'Không thể tạo bình luận' }, { status: 500 });
     }
 
-    await updateCommentCount(thread_id);
+    await updateCommentCount(threadId);
 
     return NextResponse.json(comment, { status: 201 });
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: 'Lỗi máy chủ nội bộ' }, { status: 500 });
   }
 }
@@ -77,22 +90,26 @@ export async function DELETE(request: NextRequest) {
     }
 
     const userId = (session.user as any).id;
+    const isAdmin = isAdminRole((session.user as any).role);
     const { searchParams } = new URL(request.url);
     const commentId = searchParams.get('id');
 
-    if (!commentId) {
-      return NextResponse.json({ error: 'Missing comment id' }, { status: 400 });
+    if (!commentId || !isValidUuid(commentId)) {
+      return NextResponse.json({ error: 'Missing or invalid comment id' }, { status: 400 });
     }
 
-    const { data: comment } = await db('forum_comments').select('thread_id, user_id').eq('id', commentId).single();
+    const { data: comment } = await db('forum_comments')
+      .select('thread_id, user_id')
+      .eq('id', commentId)
+      .maybeSingle();
     if (!comment) {
       return NextResponse.json({ error: 'Không tìm thấy bình luận' }, { status: 404 });
     }
-    if (comment.user_id !== userId) {
+    if (comment.user_id !== userId && !isAdmin) {
       return NextResponse.json({ error: 'Không có quyền xoá' }, { status: 403 });
     }
 
-    const { error } = await db('forum_comments').delete().eq('id', commentId).eq('user_id', userId);
+    const { error } = await db('forum_comments').delete().eq('id', commentId);
     if (error) {
       return NextResponse.json({ error: 'Không thể xoá bình luận' }, { status: 500 });
     }
@@ -100,7 +117,7 @@ export async function DELETE(request: NextRequest) {
     await updateCommentCount(comment.thread_id);
 
     return NextResponse.json({ success: true });
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: 'Lỗi máy chủ nội bộ' }, { status: 500 });
   }
 }

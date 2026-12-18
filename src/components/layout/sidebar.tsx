@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { cn } from '@/lib/utils';
+import { isPharmacyOrAdmin } from '@/lib/auth-helpers';
 import { Home, BookOpen, GraduationCap, FileText, Video, MessageCircle, Star, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -35,7 +36,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   const handleRestrictedClick = (e: React.MouseEvent, item: typeof sidebarItems[0]) => {
     if (item.requiredRole) {
       const userRole = user?.role;
-      if (userRole !== 'PHARMACY_STUDENT' && userRole !== 'ADMIN') {
+      if (!isPharmacyOrAdmin(userRole)) {
         e.preventDefault();
         toast.error('Bạn cần là sinh viên Dược để truy cập mục này.');
       }

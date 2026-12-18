@@ -6,6 +6,7 @@ import { useSession } from 'next-auth/react';
 import { Check, X, Loader2, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import dayjs from 'dayjs';
+import { isAdminRole } from '@/lib/auth-helpers';
 
 interface Verification {
   id: string;
@@ -33,7 +34,7 @@ export default function AdminVerificationsPage() {
 
   useEffect(() => {
     if (sessionStatus === 'loading') return;
-    if (!session || (session.user as any)?.role !== 'admin') {
+    if (!session || !isAdminRole((session.user as any)?.role)) {
       router.push('/admin/login');
       return;
     }
@@ -81,6 +82,7 @@ export default function AdminVerificationsPage() {
       </div>
     );
   }
+  if (!session || !isAdminRole((session.user as any)?.role)) return null;
 
   const pending = verifications.filter(v => v.status === 'PENDING');
   const history = verifications.filter(v => v.status !== 'PENDING');
@@ -116,17 +118,17 @@ export default function AdminVerificationsPage() {
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex-1">
                       <div className="flex items-center gap-3 mb-3">
-                        <h3 className="font-serif font-bold text-lg text-ink">{v.full_name || v.users.name}</h3>
+                        <h3 className="font-serif font-bold text-lg text-ink">{v.full_name || v.users?.name || 'Người dùng'}</h3>
                         <span className="badge bg-yellow-200 text-ink border-ink text-meta px-2 py-0.5">PENDING</span>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-body-sm">
                         <div>
                           <span className="font-mono text-meta uppercase tracking-widest text-ink-lighter block">Email</span>
-                          <span className="text-ink">{v.users.email}</span>
+                          <span className="text-ink">{v.users?.email || '—'}</span>
                         </div>
                         <div>
                           <span className="font-mono text-meta uppercase tracking-widest text-ink-lighter block">Username</span>
-                          <span className="text-ink">@{v.users.username}</span>
+                          <span className="text-ink">@{v.users?.username || '—'}</span>
                         </div>
                         <div>
                           <span className="font-mono text-meta uppercase tracking-widest text-ink-lighter block">Mã sinh viên</span>
@@ -181,8 +183,8 @@ export default function AdminVerificationsPage() {
               {history.map((v) => (
                 <div key={v.id} className="border border-ink/20 bg-paper p-4 flex items-center justify-between">
                   <div>
-                    <p className="font-serif font-semibold text-ink">{v.full_name || v.users.name}</p>
-                    <p className="font-mono text-meta text-ink-lighter">{v.users.email} · {dayjs(v.created_at).format('DD/MM/YYYY')}</p>
+                    <p className="font-serif font-semibold text-ink">{v.full_name || v.users?.name || 'Người dùng'}</p>
+                    <p className="font-mono text-meta text-ink-lighter">{v.users?.email || '—'} · {dayjs(v.created_at).format('DD/MM/YYYY')}</p>
                   </div>
                   <span className={`px-3 py-1 border-2 border-ink font-mono text-meta uppercase font-bold ${
                     v.status === 'APPROVED' ? 'bg-green-200 text-green-800' : 'bg-red-100 text-red'

@@ -7,6 +7,7 @@ import { useSession } from 'next-auth/react';
 import { toast } from 'react-hot-toast';
 import { Notification } from '@/types/database';
 import { ArrowLeft, Plus, Trash2, Megaphone } from 'lucide-react';
+import { isAdminRole } from '@/lib/auth-helpers';
 
 export default function AdminNotificationsPage() {
   const router = useRouter();
@@ -19,13 +20,13 @@ export default function AdminNotificationsPage() {
 
   useEffect(() => {
     if (status === 'loading') return;
-    if (!session || (session.user as any)?.role !== 'admin') { router.push('/admin/login'); return; }
+    if (!session || !isAdminRole((session.user as any)?.role)) { router.push('/admin/login'); return; }
     loadNotifications();
   }, [status, session, router]);
 
   const loadNotifications = async () => {
     try {
-      const res = await fetch('/api/admin/notifications/all');
+      const res = await fetch('/api/admin/notifications', { cache: 'no-store' });
       if (res.ok) setNotifications(await res.json());
     } catch {} finally { setLoading(false); }
   };
@@ -58,7 +59,7 @@ export default function AdminNotificationsPage() {
   };
 
   if (status === 'loading') return null;
-  if (!session || (session.user as any)?.role !== 'admin') return null;
+  if (!session || !isAdminRole((session.user as any)?.role)) return null;
 
   return (
     <div className="min-h-screen bg-paper">

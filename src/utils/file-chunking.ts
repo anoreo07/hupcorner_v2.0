@@ -8,11 +8,11 @@ export interface FileChunk {
 }
 
 const CHUNK_SIZE = 4 * 1024 * 1024;
-const VERCEL_LIMIT = 4.5 * 1024 * 1024;
 const MAX_CONCURRENT_UPLOADS = 3;
 
+// Aligned with CHUNK_SIZE so files between 4.0MB and 4.5MB are NEVER truncated
 export function needsChunking(fileSize: number): boolean {
-  return fileSize > VERCEL_LIMIT;
+  return fileSize > CHUNK_SIZE;
 }
 
 export function calculateChunks(fileSize: number): number {
@@ -29,12 +29,14 @@ export function splitFileIntoChunks(file: File): FileChunk[] {
     return chunks;
   }
 
+  const lastDot = file.name.lastIndexOf('.');
+  const baseName = lastDot > 0 ? file.name.substring(0, lastDot) : file.name;
+  const extension = lastDot > 0 ? file.name.substring(lastDot) : '';
+
   for (let i = 0; i < totalChunks; i++) {
     const start = i * CHUNK_SIZE;
     const end = Math.min(start + CHUNK_SIZE, file.size);
     const blob = file.slice(start, end);
-    const baseName = file.name.substring(0, file.name.lastIndexOf('.'));
-    const extension = file.name.substring(file.name.lastIndexOf('.'));
     const chunkFileName = `${baseName}.chunk${i + 1}of${totalChunks}${extension}`;
 
     chunks.push({
@@ -54,24 +56,23 @@ export async function uploadChunkToTelegram(
   onProgress?: (progress: number) => void,
   retryCount = 0,
   botIndex?: number
-): Promise<{ file_id: string; message_id: number; file_name: string; file_size: number; chunk_info: string }> {
+): Promise<{
+  file_id: string;
+  message_id: number;
+  file_name: string;
+  file_size: number;
+  chunk_info: string;
+  telegram_bot_index?: number;
+}> {
   const MAX_RETRIES = 3;
 
   return new Promise((resolve, reject) => {
-    if (!chatId || chatId.trim() === '') {
-      reject(new Error('Telegram Channel ID is not configured'));
-      return;
-    }
-
     const xhr = new XMLHttpRequest();
 
     xhr.upload.addEventListener('progress', (event) => {
-      if (event.lengthComputable) {
-        const percentComplete = (event.loaded / event.total) * 100;
-        if (onProgress) {
-          const totalProgress = ((chunk.index / chunk.totalChunks) * 100) + ((percentComplete / chunk.totalChunks));
-          onProgress(Math.round(totalProgress));
-        }
+      if (event.lengthComputable && onProgress) {
+        const percentComplete = Math.round((event.loaded / event.total) * 100);
+        onProgress(percentComplete);
       }
     });
 
@@ -85,6 +86,7 @@ export async function uploadChunkToTelegram(
             file_name: result.file_name,
             file_size: result.file_size,
             chunk_info: `Chunk ${chunk.index + 1}/${chunk.totalChunks}`,
+            telegram_bot_index: result.telegram_bot_index,
           });
         } catch {
           reject(new Error('Invalid response from server'));
@@ -111,7 +113,7 @@ export async function uploadChunkToTelegram(
 
     const formData = new FormData();
     formData.append('document', chunk.blob, chunk.fileName);
-    formData.append('chat_id', chatId);
+    if (chatId) formData.append('chat_id', chatId);
 
     if (chunk.totalChunks > 1) {
       formData.append('caption', `${chunk.fileName} (${chunk.index + 1}/${chunk.totalChunks})`);
@@ -138,34 +140,39 @@ export async function uploadFileWithChunking(
     onProgress?.(0, 'Đang tải lên...');
     const result = await uploadChunkToTelegram(chunks[0], chatId, (p) => onProgress?.(p), 0, botIndex);
     onProgress?.(100, 'Hoàn tất!');
-    return [result.file_id];
+    return [result.message_id ? `${result.file_id}|${result.message_id}` : result.file_id];
   }
 
   onProgress?.(0, `Chia nhỏ file thành ${chunks.length} phần...`);
 
   const results: string[] = [];
-  let completedChunks = 0;
+  const chunkProgress = new Array<number>(chunks.length).fill(0);
+
+  const reportOverall = (msg?: string) => {
+    const avg = Math.round(chunkProgress.reduce((a, b) => a + b, 0) / chunks.length);
+    onProgress?.(avg, msg);
+  };
 
   const uploadChunk = async (chunk: FileChunk): Promise<string> => {
     const result = await uploadChunkToTelegram(
       chunk,
       chatId,
       (p) => {
-        const overallProgress = Math.round((completedChunks / chunks.length) * 100 + (p / chunks.length));
-        onProgress?.(overallProgress, `Đang tải phần ${chunk.index + 1}/${chunks.length}...`);
+        chunkProgress[chunk.index] = p;
+        reportOverall(`Đang tải phần ${chunk.index + 1}/${chunks.length}...`);
       },
       0,
       botIndex
     );
-    return `${result.file_id}|${result.message_id}`;
+    chunkProgress[chunk.index] = 100;
+    reportOverall();
+    return result.message_id ? `${result.file_id}|${result.message_id}` : result.file_id;
   };
 
   for (let i = 0; i < chunks.length; i += MAX_CONCURRENT_UPLOADS) {
     const batch = chunks.slice(i, i + MAX_CONCURRENT_UPLOADS);
     const batchResults = await Promise.all(batch.map(uploadChunk));
     results.push(...batchResults);
-    completedChunks += batch.length;
-    onProgress?.(Math.round((completedChunks / chunks.length) * 100));
   }
 
   onProgress?.(100, `✓ Hoàn tất! (${chunks.length} phần)`);
@@ -189,16 +196,19 @@ export async function downloadFileParallel(
     return;
   }
 
-  const chunks = filePath.substring(6).split(',');
+  const chunks = filePath.substring(6).split(',').filter(Boolean);
   onProgress?.(0, `Đang tải ${chunks.length} phần...`);
 
+  let completed = 0;
   const blobPromises = chunks.map(async (chunk, index) => {
     const fileId = chunk.split('|')[0];
     const botQuery = botIndex ? `&botIndex=${botIndex}` : '';
     const res = await fetch(`/api/telegram/download-chunk?fileId=${encodeURIComponent(fileId)}${botQuery}`);
     if (!res.ok) throw new Error(`Failed to download chunk ${index + 1}`);
-    onProgress?.(Math.round(((index + 1) / chunks.length) * 80), `Đang tải phần ${index + 1}/${chunks.length}...`);
-    return res.blob();
+    const blob = await res.blob();
+    completed += 1;
+    onProgress?.(Math.round((completed / chunks.length) * 80), `Đang tải phần ${completed}/${chunks.length}...`);
+    return blob;
   });
 
   const blobs = await Promise.all(blobPromises);

@@ -93,16 +93,48 @@ export interface Notification {
 export interface User {
   id: string;
   email: string;
-  password_hash: string | null;
+  password_hash?: string | null;
   name: string;
   username: string;
   role: UserRole;
   avatar_url: string | null;
+  avatar_updated_at?: string | null;
   description: string | null;
   status: UserStatus;
   locked_until: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface FeedbackReply {
+  id: string;
+  review_id: string;
+  user_id: string | null;
+  author_name: string;
+  author_role: string;
+  is_admin: boolean;
+  content: string;
+  created_at: string;
+}
+
+export interface SiteReviewWithReplies {
+  id: string;
+  rating: number;
+  title: string;
+  content: string;
+  user_name: string | null;
+  is_anonymous: boolean;
+  created_at: string;
+  replies: FeedbackReply[];
+}
+
+export interface TopUploader {
+  user_id: string | null;
+  name: string;
+  username: string | null;
+  avatar_url: string | null;
+  role: string | null;
+  upload_count: number;
 }
 
 export interface UserInsert {
@@ -156,6 +188,7 @@ export interface ForumThread {
   title: string;
   content: string;
   image_url?: string | null;
+  telegram_bot_index?: number | null;
   user_id: string;
   view_count: number;
   like_count: number;
