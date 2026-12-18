@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { getToken } from 'next-auth/jwt';
+import { getAuthToken } from '@/lib/auth-token';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { isAdminRole, isValidUuid } from '@/lib/auth-helpers';
 import { z } from 'zod';
@@ -28,7 +28,7 @@ const uploadSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+    const token = await getAuthToken(req);
     if (!token) {
       return NextResponse.json({ error: 'Bạn cần đăng nhập để tải lên tài liệu' }, { status: 401 });
     }

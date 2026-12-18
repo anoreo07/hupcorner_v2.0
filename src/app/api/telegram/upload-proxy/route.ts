@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getToken } from 'next-auth/jwt';
+import { getAuthToken } from '@/lib/auth-token';
 import { getClientIp, checkRateLimit, RATE_LIMITS } from '@/utils/rate-limiter';
 import {
   extractTelegramMediaInfo,
@@ -25,7 +25,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const token = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET });
+    const token = await getAuthToken(request);
     if (!token) {
       return NextResponse.json({ error: 'Bạn cần đăng nhập để tải tệp lên' }, { status: 401 });
     }

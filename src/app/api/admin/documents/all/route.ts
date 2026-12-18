@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { getToken } from 'next-auth/jwt';
+import { getAuthToken } from '@/lib/auth-token';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { isAdminRole } from '@/lib/auth-helpers';
 
@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   try {
-    const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+    const token = await getAuthToken(req);
     if (!token || !isAdminRole((token as any).role)) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

@@ -7,9 +7,6 @@ import bcrypt from 'bcryptjs';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { isAdminRole, isValidUuid } from '@/lib/auth-helpers';
 
-const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'admin';
-const ADMIN_PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH || '';
-
 export const authOptions: NextAuthOptions = {
   providers: [
     CredentialsProvider({
@@ -21,12 +18,17 @@ export const authOptions: NextAuthOptions = {
       },
       async authorize(credentials) {
         if (!credentials?.username || !credentials?.password) return null;
-        if (credentials.username !== ADMIN_USERNAME) return null;
-        if (ADMIN_PASSWORD_HASH) {
-          const isValid = await bcrypt.compare(credentials.password, ADMIN_PASSWORD_HASH);
+
+        const adminUsername = (process.env.ADMIN_USERNAME || 'admin').trim();
+        const adminPasswordHash = (process.env.ADMIN_PASSWORD_HASH || '').trim();
+        const adminPassword = process.env.ADMIN_PASSWORD || '';
+
+        if (credentials.username.trim() !== adminUsername) return null;
+        if (adminPasswordHash) {
+          const isValid = await bcrypt.compare(credentials.password, adminPasswordHash);
           if (!isValid) return null;
         } else {
-          if (!process.env.ADMIN_PASSWORD || credentials.password !== process.env.ADMIN_PASSWORD) return null;
+          if (!adminPassword || credentials.password !== adminPassword) return null;
         }
         return {
           id: '1',

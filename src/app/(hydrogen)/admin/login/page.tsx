@@ -1,31 +1,39 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { signIn } from 'next-auth/react';
+import { useEffect, useState } from 'react';
+import { signIn, useSession } from 'next-auth/react';
 import { toast } from 'react-hot-toast';
+import { isAdminRole } from '@/lib/auth-helpers';
 
 export default function AdminLoginPage() {
-  const router = useRouter();
+  const { data: session, status } = useSession();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (status === 'authenticated' && isAdminRole((session?.user as any)?.role)) {
+      window.location.replace('/admin/dashboard');
+    }
+  }, [status, session]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
       const result = await signIn('admin-credentials', {
-        username,
+        username: username.trim(),
         password,
         redirect: false,
       });
 
-      if (result?.error) {
+      if (!result || result.error || !result.ok) {
         toast.error('Thông tin đăng nhập không hợp lệ');
       } else {
         toast.success('Xin chào, Admin');
-        router.push('/admin/dashboard');
+        // Use full navigation so root layout re-fetches the fresh server session
+        // and prevents AdminDashboardPage from seeing a stale unauthenticated SessionProvider state.
+        window.location.assign('/admin/dashboard');
       }
     } catch {
       toast.error('Đăng nhập thất bại');
@@ -68,7 +76,7 @@ export default function AdminLoginPage() {
             />
           </div>
 
-          <button type="submit" disabled={loading} className="btn-primary w-full disabled:opacity-50">
+          <button type="submit" disabled={loading} className="btn-primary w-full">
             {loading ? 'Đang xác thực...' : 'Đăng nhập'}
           </button>
         </form>
