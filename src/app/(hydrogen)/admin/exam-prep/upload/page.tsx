@@ -1,54 +1,83 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { useEffect, useState, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import { toast } from 'react-hot-toast';
 import { getSubjects, uploadDocument } from '@/lib/supabase';
 import { Subject, DocumentType } from '@/types/database';
 import { useFileUploader } from '@/hooks/use-file-uploader';
-import { ArrowLeft, Search } from 'lucide-react';
+import { AdminShell } from '@/components/admin/admin-shell';
 import { isAdminRole } from '@/lib/auth-helpers';
+import {
+  Search,
+  Upload,
+  FileText,
+  X,
+  Check,
+  ClipboardList,
+  Loader2,
+} from 'lucide-react';
 
 export default function AdminExamPrepUploadPage() {
-  const router = useRouter();
   const { data: session, status } = useSession();
-  const { uploadFile } = useFileUploader();
+  const { uploads, uploadFile, clearUploads } = useFileUploader();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [loadingSubjects, setLoadingSubjects] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedSubject, setSelectedSubject] = useState<Subject | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [dragOver, setDragOver] = useState(false);
   const [title, setTitle] = useState('');
   const [academicYear, setAcademicYear] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (status === 'loading') return;
-    if (!session || !isAdminRole((session.user as any)?.role)) { router.push('/admin/login'); return; }
-    getSubjects().then(setSubjects).catch(console.error);
-  }, [status, session, router]);
+    if (status === 'authenticated' && isAdminRole((session?.user as any)?.role)) {
+      getSubjects()
+        .then(setSubjects)
+        .catch(() => toast.error('Không thể tải danh sách môn học'))
+        .finally(() => setLoadingSubjects(false));
+    }
+  }, [status, session]);
 
   const filteredSubjects = subjects.filter(
-    (s) => s.name.toLowerCase().includes(searchTerm.toLowerCase()) || s.code.toLowerCase().includes(searchTerm.toLowerCase())
+    (s) =>
+      s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      s.code.toLowerCase().includes(searchTerm.toLowerCase())
   );
+
+  const latestUpload = uploads[uploads.length - 1];
+
+  const handleFilePicked = (file: File | null) => {
+    if (!file) return;
+    setSelectedFile(file);
+    if (!title.trim()) {
+      const base = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+      setTitle(base);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedSubject || !selectedFile || !title) { toast.error('Vui lòng điền đầy đủ thông tin'); return; }
+    if (!selectedSubject || !selectedFile || !title.trim()) {
+      toast.error('Vui lòng chọn môn học, tệp và điền tiêu đề');
+      return;
+    }
     setSubmitting(true);
+    clearUploads();
     try {
       const uploadResult = await uploadFile(selectedFile);
-      if (!uploadResult?.file_id) throw new Error('Upload failed');
+      if (!uploadResult?.file_id) throw new Error('Tải tệp lên Telegram thất bại');
 
       await uploadDocument({
-        title,
+        title: title.trim(),
         document_type: 'OUTLINE' as DocumentType,
         major_id: selectedSubject.major_id,
         subject_id: selectedSubject.id,
         subject_name: selectedSubject.name,
-        academic_year: academicYear || null,
+        academic_year: academicYear.trim() || null,
         storage_provider: 'telegram',
         file_path: uploadResult.file_id,
         file_name: uploadResult.file_name,
@@ -59,88 +88,255 @@ export default function AdminExamPrepUploadPage() {
       });
 
       toast.success('Đã tải lên và phê duyệt đề cương!');
-      setSelectedSubject(null);
       setSelectedFile(null);
       setTitle('');
       setAcademicYear('');
+      if (fileInputRef.current) fileInputRef.current.value = '';
     } catch (err: any) {
       toast.error(err.message || 'Tải lên thất bại');
-    } finally { setSubmitting(false); }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  if (status === 'loading') return null;
-  if (!session || !isAdminRole((session.user as any)?.role)) return null;
-
   return (
-    <div className="min-h-screen bg-paper">
-      <div className="arionear-container py-6 md:py-10">
-        <Link href="/admin" className="btn-meta mb-8 inline-flex"><ArrowLeft size={14} strokeWidth={1.5} /> Quay lại</Link>
+    <AdminShell
+      eyebrow="ÔN THI & ĐỀ CƯƠNG"
+      title="Tải lên đề cương ôn thi"
+      description="Tải lên đề cương ôn tập chính thức theo từng môn học để sinh viên tra cứu tại mục Ôn thi."
+    >
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Step 01: Subject Picker */}
+        <section className="lg:col-span-5 border-2 border-ink bg-paper">
+          <div className="px-5 py-4 border-b border-ink bg-paper-light flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-meta text-red font-semibold">01</span>
+              <span className="font-mono text-meta uppercase tracking-[0.14em] text-ink">
+                Chọn môn học
+              </span>
+            </div>
+            <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-lighter">
+              {filteredSubjects.length} môn
+            </span>
+          </div>
 
-        <p className="label-red mb-3">ÔN THI</p>
-        <h1 className="page-heading mb-2">Tải lên đề cương ôn thi</h1>
-        <p className="subheading mb-12">Tải lên đề cương ôn thi cho sinh viên.</p>
+          <div className="p-4 border-b border-ink/20">
+            <div className="relative">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-lighter pointer-events-none" size={15} />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full border border-ink/30 bg-paper-light/60 pl-10 pr-4 py-2.5 text-body-sm text-ink placeholder:text-ink-muted focus:border-ink focus:bg-paper focus:outline-none"
+                placeholder="Tìm theo tên hoặc mã môn..."
+              />
+            </div>
+          </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16">
-          <section className="lg:col-span-5">
-            <div className="space-y-1.5 mb-6">
-              <label className="font-mono text-meta uppercase tracking-[0.15em] text-ink-lighter">Tìm môn học</label>
-              <div className="relative">
-                <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-lighter" size={16} strokeWidth={1.5} />
-                <input type="text" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
-                  className="input-field pl-11" placeholder="Tìm theo tên hoặc mã..." />
+          <div className="max-h-[460px] overflow-y-auto divide-y divide-ink/15">
+            {loadingSubjects ? (
+              <div className="py-12 flex justify-center">
+                <Loader2 size={22} className="animate-spin text-ink-lighter" />
               </div>
-            </div>
+            ) : filteredSubjects.length === 0 ? (
+              <div className="py-12 px-4 text-center">
+                <p className="font-sans text-body-sm text-ink-lighter">Không tìm thấy môn học phù hợp.</p>
+              </div>
+            ) : (
+              filteredSubjects.map((subject) => {
+                const isSelected = selectedSubject?.id === subject.id;
+                return (
+                  <button
+                    key={subject.id}
+                    type="button"
+                    onClick={() => setSelectedSubject(subject)}
+                    className={`w-full text-left px-5 py-3.5 transition-colors flex items-center justify-between gap-3 ${
+                      isSelected ? 'bg-ink text-paper' : 'hover:bg-paper-light text-ink'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p
+                        className={`font-mono text-[10px] uppercase tracking-[0.12em] ${
+                          isSelected ? 'text-red-light' : 'text-ink-lighter'
+                        }`}
+                      >
+                        {subject.code} &bull; {subject.credits} tín chỉ
+                      </p>
+                      <p className="font-serif font-bold text-body-sm truncate mt-0.5">{subject.name}</p>
+                    </div>
+                    {isSelected && <Check size={16} className="text-red-light shrink-0" />}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </section>
 
-            <div className="border border-ink max-h-[400px] overflow-y-auto divide-y divide-ink/20">
-              {filteredSubjects.map((subject) => (
-                <button key={subject.id} onClick={() => { setSelectedSubject(subject); setSearchTerm(''); }}
-                  className={`w-full text-left p-4 transition-colors duration-200 ${selectedSubject?.id === subject.id ? 'bg-ink text-paper' : 'hover:bg-paper-light'}`}>
-                  <p className={`font-mono text-meta uppercase tracking-[0.1em] ${selectedSubject?.id === subject.id ? 'text-paper/60' : 'text-ink-lighter'}`}>
-                    {subject.code} &bull; {subject.credits} tín chỉ
-                  </p>
-                  <p className={`font-medium ${selectedSubject?.id === subject.id ? 'text-paper' : 'text-ink'}`}>{subject.name}</p>
-                </button>
-              ))}
-            </div>
-          </section>
+        {/* Step 02: Outline Upload Form */}
+        <section className="lg:col-span-7">
+          {selectedSubject ? (
+            <div className="border-2 border-ink bg-paper shadow-[6px_6px_0px_0px_#111]">
+              <div className="px-6 py-4 border-b border-ink bg-paper-light flex items-center justify-between gap-4">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-meta text-red font-semibold">02</span>
+                  <span className="font-mono text-meta uppercase tracking-[0.14em] text-ink">
+                    Thông tin đề cương &amp; Tệp
+                  </span>
+                </div>
+                <span className="px-2 py-0.5 border border-ink bg-ink text-paper font-mono text-[10px] uppercase tracking-[0.12em]">
+                  OUTLINE &bull; ĐÃ DUYỆT
+                </span>
+              </div>
 
-          <section className="lg:col-span-7">
-            {selectedSubject ? (
-              <form onSubmit={handleSubmit} className="space-y-6">
-                <div className="card p-6 mb-6">
-                  <p className="font-mono text-meta uppercase tracking-[0.15em] text-ink-lighter mb-1">Môn học đã chọn</p>
-                  <p className="font-serif text-heading-4 font-bold text-ink">{selectedSubject.name}</p>
-                  <p className="font-mono text-meta uppercase tracking-[0.1em] text-ink-lighter">{selectedSubject.code}</p>
+              <form onSubmit={handleSubmit} className="p-6 md:p-7 space-y-6">
+                <div className="border border-ink bg-paper-light p-4 flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-lighter">
+                      Môn học đã chọn &bull; {selectedSubject.code}
+                    </p>
+                    <p className="font-serif text-heading-4 font-bold text-ink truncate mt-0.5">
+                      {selectedSubject.name}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSubject(null)}
+                    className="font-mono text-meta uppercase tracking-[0.12em] text-red hover:underline shrink-0"
+                  >
+                    Đổi môn
+                  </button>
+                </div>
+
+                {/* Dropzone */}
+                <div className="space-y-1.5">
+                  <label className="label-mono block">Tệp đề cương *</label>
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDragOver(true);
+                    }}
+                    onDragLeave={() => setDragOver(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setDragOver(false);
+                      handleFilePicked(e.dataTransfer.files?.[0] || null);
+                    }}
+                    onClick={() => fileInputRef.current?.click()}
+                    className={`border-2 border-dashed p-6 text-center transition-colors cursor-pointer ${
+                      dragOver
+                        ? 'border-red bg-red/5'
+                        : selectedFile
+                        ? 'border-ink bg-paper-light'
+                        : 'border-ink/35 hover:border-ink hover:bg-paper-light/60'
+                    }`}
+                  >
+                    {selectedFile ? (
+                      <div className="flex items-center justify-between gap-4 text-left">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 border border-ink bg-paper flex items-center justify-center shrink-0">
+                            <FileText size={18} className="text-red" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-serif font-bold text-body-sm text-ink truncate">
+                              {selectedFile.name}
+                            </p>
+                            <p className="font-mono text-[11px] text-ink-lighter">
+                              {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedFile(null);
+                            if (fileInputRef.current) fileInputRef.current.value = '';
+                          }}
+                          className="p-1.5 border border-ink/30 text-ink-lighter hover:border-red hover:text-red"
+                          aria-label="Bỏ chọn tệp"
+                        >
+                          <X size={15} />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="py-2">
+                        <Upload size={26} className="mx-auto text-ink-lighter mb-2" strokeWidth={1.5} />
+                        <p className="font-serif font-bold text-body-sm text-ink">
+                          Kéo thả tệp đề cương vào đây hoặc nhấn để chọn
+                        </p>
+                        <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-lighter mt-1">
+                          PDF, DOC, DOCX, PPT, PPTX, JPG, PNG
+                        </p>
+                      </div>
+                    )}
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      onChange={(e) => handleFilePicked(e.target.files?.[0] || null)}
+                      className="hidden"
+                    />
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="font-mono text-meta uppercase tracking-[0.15em] text-ink-lighter">Tiêu đề *</label>
-                  <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} className="input-field" required />
+                  <label className="label-mono block">Tiêu đề đề cương *</label>
+                  <input
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    className="input-field"
+                    placeholder="VD: Đề cương ôn thi cuối kỳ Hóa Dược 1"
+                    required
+                  />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="font-mono text-meta uppercase tracking-[0.15em] text-ink-lighter">Năm học</label>
-                  <input type="text" value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} className="input-field" placeholder="VD: 2024-2025" />
+                  <label className="label-mono block">Năm học</label>
+                  <input
+                    type="text"
+                    value={academicYear}
+                    onChange={(e) => setAcademicYear(e.target.value)}
+                    className="input-field"
+                    placeholder="VD: 2024-2025"
+                  />
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="font-mono text-meta uppercase tracking-[0.15em] text-ink-lighter">Tệp *</label>
-                  <input type="file" onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-                    className="w-full border border-ink bg-transparent p-3 text-body-sm file:border-0 file:bg-ink file:text-paper file:px-4 file:py-2 file:mr-4 file:text-sm" />
-                </div>
+                {submitting && latestUpload && (
+                  <div className="border border-ink bg-paper-light p-4 space-y-2">
+                    <div className="flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.1em]">
+                      <span className="text-ink truncate">{latestUpload.message || 'Đang tải tệp lên...'}</span>
+                      <span className="text-red font-semibold">{latestUpload.progress}%</span>
+                    </div>
+                    <div className="w-full h-2 bg-ink/10 overflow-hidden">
+                      <div
+                        className="h-full bg-red transition-all duration-200"
+                        style={{ width: `${latestUpload.progress}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
 
-                <button type="submit" disabled={submitting} className="btn-primary w-full">
+                <button
+                  type="submit"
+                  disabled={submitting || !selectedFile || !title.trim()}
+                  className="btn-primary w-full disabled:opacity-50"
+                >
+                  {submitting ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
                   {submitting ? 'Đang tải lên...' : 'Tải lên đề cương ôn thi'}
                 </button>
               </form>
-            ) : (
-              <div className="card p-12 text-center">
-                <p className="text-body-sm text-ink-lighter">Chọn một môn học từ danh sách bên trái.</p>
-              </div>
-            )}
-          </section>
-        </div>
+            </div>
+          ) : (
+            <div className="border-2 border-dashed border-ink/25 bg-paper py-24 px-8 text-center">
+              <ClipboardList size={40} strokeWidth={1.3} className="mx-auto text-ink-lighter/40 mb-4" />
+              <h3 className="font-serif text-heading-4 font-bold text-ink">Chưa chọn môn học</h3>
+              <p className="font-sans text-body-sm text-ink-lighter mt-1 max-w-sm mx-auto">
+                Chọn một môn học từ danh sách bên trái để đăng tải đề cương ôn thi tương ứng.
+              </p>
+            </div>
+          )}
+        </section>
       </div>
-    </div>
+    </AdminShell>
   );
 }
