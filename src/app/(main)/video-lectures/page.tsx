@@ -165,10 +165,6 @@ export default function VideoLecturesPage() {
 
   const watchedSet = useMemo(() => new Set(watchedIds), [watchedIds]);
 
-  const watchedInCurrentLibraryCount = useMemo(() => {
-    return videos.filter((v) => watchedSet.has(v.id)).length;
-  }, [videos, watchedSet]);
-
   const filteredVideos = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
@@ -347,43 +343,6 @@ export default function VideoLecturesPage() {
             >
               <Plus size={16} /> Đăng bài giảng
             </button>
-          </div>
-
-          {/* Real Aggregate Metrics */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6">
-            <div className="border border-ink/20 bg-paper-light px-4 py-3">
-              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink-lighter">
-                Tổng bài giảng
-              </p>
-              <p className="font-serif text-2xl font-bold text-ink mt-0.5">{videos.length}</p>
-            </div>
-            <div className="border border-ink/20 bg-paper-light px-4 py-3">
-              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink-lighter">
-                Môn học
-              </p>
-              <p className="font-serif text-2xl font-bold text-red mt-0.5">
-                {subjectOptions.length}
-              </p>
-            </div>
-            <div className="border border-ink/20 bg-paper-light px-4 py-3">
-              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink-lighter">
-                Giảng viên
-              </p>
-              <p className="font-serif text-2xl font-bold text-ink mt-0.5">
-                {lecturerOptions.length}
-              </p>
-            </div>
-            <div className="border border-ink/20 bg-paper-light px-4 py-3">
-              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink-lighter">
-                Đã xem
-              </p>
-              <p className="font-serif text-2xl font-bold text-ink mt-0.5">
-                {watchedInCurrentLibraryCount}
-                <span className="font-mono text-xs font-normal text-ink-lighter">
-                  /{videos.length}
-                </span>
-              </p>
-            </div>
           </div>
         </div>
 
