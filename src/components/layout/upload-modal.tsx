@@ -531,6 +531,9 @@ export function UploadModal() {
         throw new Error(err.error || 'Không thể đăng bài giảng');
       }
 
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('hup-videos-refresh'));
+      }
       setStep('done');
     } catch (err: any) {
       setVideoError(err.message || 'Có lỗi xảy ra. Vui lòng thử lại.');
