@@ -541,32 +541,34 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
       </section>
 
       {/* Tài liệu liên quan */}
-      <section className="mb-16 max-w-content">
+      <section className="mb-16">
         <p className="label-red mb-3">LIÊN QUAN</p>
         <h2 className="section-heading mb-8">Tài liệu liên quan</h2>
         {relatedDocuments.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {relatedDocuments.map((doc) => (
               <Link
                 key={doc.id}
                 href={`/documents/${doc.id}`}
-                className="group border border-ink p-5 hover:border-red transition-colors duration-200"
+                className="group border border-ink p-5 hover:border-red transition-colors duration-200 flex flex-col justify-between bg-paper-light"
               >
-                <div className="flex items-start justify-between gap-3 mb-3">
-                  <Badge variant={documentTypeVariants[doc.document_type]}>
-                    {documentTypeLabels[doc.document_type]}
-                  </Badge>
-                  {doc.status === 'APPROVED' && (
-                    <Verified size={13} strokeWidth={1.5} className="text-ink shrink-0 mt-0.5" />
-                  )}
+                <div>
+                  <div className="flex items-start justify-between gap-3 mb-3">
+                    <Badge variant={documentTypeVariants[doc.document_type]}>
+                      {documentTypeLabels[doc.document_type]}
+                    </Badge>
+                    {doc.status === 'APPROVED' && (
+                      <Verified size={13} strokeWidth={1.5} className="text-ink shrink-0 mt-0.5" />
+                    )}
+                  </div>
+                  <h3 className="font-serif text-heading-4 font-bold text-ink leading-snug group-hover:text-red transition-colors mb-3 line-clamp-2">
+                    {doc.title}
+                  </h3>
+                  <p className="text-body-sm text-ink-lighter mb-4 line-clamp-1">
+                    {doc.majors?.name || 'Đa khoa'} • {doc.subject_name || 'Chung'}
+                  </p>
                 </div>
-                <h3 className="font-serif text-heading-4 font-bold text-ink leading-snug group-hover:text-red transition-colors mb-3">
-                  {doc.title}
-                </h3>
-                <p className="text-body-sm text-ink-lighter mb-3">
-                  {doc.majors?.name || 'Đa khoa'} • {doc.subject_name || 'Chung'}
-                </p>
-                <div className="flex items-center gap-3 font-mono text-meta uppercase tracking-[0.1em] text-ink-lighter pt-3 border-t border-ink/20">
+                <div className="flex items-center justify-between gap-3 font-mono text-meta uppercase tracking-[0.1em] text-ink-lighter pt-3 border-t border-ink/20">
                   <span>{doc.mime_type?.includes('pdf') ? 'PDF' : 'DOC'} • {((doc.file_size || 0) / (1024 * 1024)).toFixed(1)} MB</span>
                   <span className="flex items-center gap-1"><Download size={11} strokeWidth={1.5} />{doc.download_count || 0}</span>
                 </div>

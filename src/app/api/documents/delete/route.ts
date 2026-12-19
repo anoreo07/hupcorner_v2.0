@@ -3,6 +3,7 @@ import { getAuthToken } from '@/lib/auth-token';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { deleteMessageFromTelegram, parseTelegramFilePath } from '@/lib/telegram';
 import { isAdminRole } from '@/lib/auth-helpers';
+import { createUserNotification } from '@/lib/notifications';
 
 export async function DELETE(req: NextRequest) {
   try {
@@ -34,6 +35,17 @@ export async function DELETE(req: NextRequest) {
 
     const { error } = await supabaseAdmin.from('documents').delete().eq('id', id);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+    if (doc.user_id) {
+      await createUserNotification({
+        userId: doc.user_id,
+        type: 'DOCUMENT_DELETED',
+        title: 'Tài liệu của bạn đã bị Admin xoá',
+        message: `Tài liệu "${doc.title}" bạn đã tải lên đã bị Quản trị viên gỡ khỏi hệ thống HUP Corner.`,
+        link: '/profile',
+        actorName: 'Admin HUP Corner',
+      });
+    }
 
     return NextResponse.json({ success: true });
   } catch {

@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { authOptions } from '@/app/api/auth/[...nextauth]/auth-options';
 import { isAdminRole } from '@/lib/auth-helpers';
+import { createUserNotification } from '@/lib/notifications';
 
 export async function POST(request: NextRequest) {
   try {
@@ -31,12 +32,23 @@ export async function POST(request: NextRequest) {
         category: normalizedCategory,
       })
       .eq('id', documentId)
-      .select('id')
+      .select('id, user_id, title')
       .maybeSingle();
 
     if (error) throw error;
     if (!data) {
       return NextResponse.json({ error: 'Document not found' }, { status: 404 });
+    }
+
+    if (data.user_id) {
+      await createUserNotification({
+        userId: data.user_id,
+        type: 'DOCUMENT_UPDATED',
+        title: 'Admin đã cập nhật thông tin tài liệu của bạn',
+        message: `Thông tin phân loại hoặc tiêu đề của tài liệu "${data.title}" vừa được Quản trị viên chỉnh sửa cho phù hợp.`,
+        link: `/documents/${data.id}`,
+        actorName: 'Admin HUP Corner',
+      });
     }
 
     return NextResponse.json({ success: true, message: 'Document updated successfully' });

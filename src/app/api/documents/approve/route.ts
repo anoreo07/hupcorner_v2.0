@@ -29,9 +29,10 @@ export async function POST(req: NextRequest) {
       await createUserNotification({
         userId: data.user_id,
         type: 'DOCUMENT_APPROVED',
-        title: 'Tài liệu của bạn đã được phê duyệt',
-        message: `Tài liệu "${data.title}" đã được Admin duyệt và hiển thị công khai trên HUP Corner.`,
-        link: `/documents/${data.id}`,
+        title: 'Tài liệu của bạn đã được phê duyệt!',
+        message: `Cảm ơn bạn đã đóng góp tài liệu "${data.title}". Nhấn vào đây để xem thư cảm ơn từ Admin và bản xem trước tài liệu.`,
+        link: `/documents/${data.id}/approved`,
+        actorName: 'Admin HUP Corner',
       });
     }
 

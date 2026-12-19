@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/auth-options';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { isAdminRole, isValidUuid } from '@/lib/auth-helpers';
+import { createUserNotification } from '@/lib/notifications';
 
 const SAFE_AUTHOR_SELECT = 'id, name, username, avatar_url, role';
 
@@ -106,7 +107,7 @@ export async function DELETE(
     const userId = (session.user as any).id;
     const isAdmin = isAdminRole((session.user as any).role);
 
-    const { data: existing } = await db().select('id, user_id').eq('id', id).maybeSingle();
+    const { data: existing } = await db().select('id, user_id, title').eq('id', id).maybeSingle();
     if (!existing) {
       return NextResponse.json({ error: 'Không tìm thấy bài viết' }, { status: 404 });
     }
@@ -118,6 +119,18 @@ export async function DELETE(
     if (error) {
       return NextResponse.json({ error: 'Không thể xoá bài viết' }, { status: 500 });
     }
+
+    if (isAdmin && existing.user_id && existing.user_id !== userId) {
+      await createUserNotification({
+        userId: existing.user_id,
+        type: 'FORUM_THREAD_DELETED',
+        title: 'Bài viết diễn đàn của bạn đã bị Admin xoá',
+        message: `Bài viết "${existing.title}" của bạn trên diễn đàn đã bị Quản trị viên gỡ bỏ.`,
+        link: '/forum',
+        actorName: 'Admin HUP Corner',
+      });
+    }
+
     return NextResponse.json({ success: true });
   } catch {
     return NextResponse.json({ error: 'Lỗi máy chủ nội bộ' }, { status: 500 });

@@ -85,13 +85,21 @@ export async function POST(request: Request) {
         .maybeSingle();
 
       if (thread && thread.user_id && thread.user_id !== userId) {
-        const actorName = (session.user as any).name || (session.user as any).username || 'Một thành viên';
+        const name = (session.user as any).name as string | undefined;
+        const username = (session.user as any).username as string | undefined;
+        const actorName = name
+          ? username
+            ? `${name} (@${username})`
+            : name
+          : username
+          ? `@${username}`
+          : 'Một thành viên';
         const snippet = content.length > 90 ? `${content.slice(0, 90)}…` : content;
         await createUserNotification({
           userId: thread.user_id,
           type: 'FORUM_COMMENT',
-          title: `${actorName} đã bình luận bài viết của bạn`,
-          message: `"${thread.title}": ${snippet}`,
+          title: `${name || actorName} đã bình luận bài viết của bạn`,
+          message: `${actorName} vừa bình luận trong "${thread.title}": "${snippet}"`,
           link: `/forum/${threadId}`,
           actorName,
         });
@@ -123,7 +131,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     const { data: comment } = await db('forum_comments')
-      .select('thread_id, user_id')
+      .select('thread_id, user_id, content')
       .eq('id', commentId)
       .maybeSingle();
     if (!comment) {
@@ -139,6 +147,21 @@ export async function DELETE(request: NextRequest) {
     }
 
     await updateCommentCount(comment.thread_id);
+
+    if (isAdmin && comment.user_id && comment.user_id !== userId) {
+      const snippet =
+        typeof comment.content === 'string' && comment.content.length > 70
+          ? `${comment.content.slice(0, 70)}…`
+          : comment.content || '';
+      await createUserNotification({
+        userId: comment.user_id,
+        type: 'FORUM_COMMENT_DELETED',
+        title: 'Bình luận của bạn đã bị Admin xoá',
+        message: `Bình luận "${snippet}" của bạn trên diễn đàn đã bị Quản trị viên gỡ bỏ.`,
+        link: `/forum/${comment.thread_id}`,
+        actorName: 'Admin HUP Corner',
+      });
+    }
 
     return NextResponse.json({ success: true });
   } catch {

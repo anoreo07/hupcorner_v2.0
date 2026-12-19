@@ -349,7 +349,7 @@ export async function getRelatedDocuments(doc: DocumentWithMajor): Promise<Docum
       .eq('status', 'APPROVED')
       .neq('id', doc.id)
       .order('created_at', { ascending: false })
-      .limit(5);
+      .limit(6);
 
     if (doc.subject_name) {
       query = query.eq('subject_name', doc.subject_name);
@@ -368,7 +368,7 @@ export async function getRelatedDocuments(doc: DocumentWithMajor): Promise<Docum
     .eq('status', 'APPROVED')
     .neq('id', doc.id)
     .order('created_at', { ascending: false })
-    .limit(5);
+    .limit(6);
 
   if (doc.subject_name) {
     query = query.eq('subject_name', doc.subject_name);

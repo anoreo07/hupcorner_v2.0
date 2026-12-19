@@ -7,8 +7,12 @@ export type UserNotificationType =
   | 'VERIFICATION_REJECTED'
   | 'DOCUMENT_APPROVED'
   | 'DOCUMENT_REJECTED'
+  | 'DOCUMENT_DELETED'
+  | 'DOCUMENT_UPDATED'
   | 'FORUM_LIKE'
-  | 'FORUM_COMMENT';
+  | 'FORUM_COMMENT'
+  | 'FORUM_THREAD_DELETED'
+  | 'FORUM_COMMENT_DELETED';
 
 interface CreateNotificationInput {
   userId: string | null | undefined;

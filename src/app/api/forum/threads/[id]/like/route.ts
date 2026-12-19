@@ -90,7 +90,16 @@ export async function POST(
 
     // Notify thread author on like after response is sent (zero added latency, guaranteed on serverless)
     if (liked) {
-      const actorName = (token as any).name || (token as any).username || 'Một thành viên';
+      const rawName = (token as any).name as string | undefined;
+      const rawUsername = (token as any).username as string | undefined;
+      const actorDisplay = rawName
+        ? rawUsername
+          ? `${rawName} (@${rawUsername})`
+          : rawName
+        : rawUsername
+        ? `@${rawUsername}`
+        : 'Một thành viên';
+      const titleActor = rawName || actorDisplay;
       after(async () => {
         try {
           const { data: thread } = await supabaseAdmin
@@ -103,10 +112,10 @@ export async function POST(
             await createUserNotification({
               userId: thread.user_id,
               type: 'FORUM_LIKE',
-              title: `${actorName} đã thả tim bài viết của bạn`,
-              message: `Bài viết "${thread.title}" vừa nhận được một lượt thích mới.`,
+              title: `${titleActor} đã thả tim bài viết của bạn`,
+              message: `${actorDisplay} vừa thả tim cho bài viết "${thread.title}" của bạn.`,
               link: `/forum/${threadId}`,
-              actorName,
+              actorName: actorDisplay,
             });
           }
         } catch {

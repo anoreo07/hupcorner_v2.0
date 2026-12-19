@@ -17,6 +17,9 @@ import {
   Clock,
   Megaphone,
   CheckCheck,
+  Trash2,
+  FileEdit,
+  Award,
 } from 'lucide-react';
 import { useSession, signOut } from 'next-auth/react';
 import { useUploadModal } from '@/hooks/use-upload-modal';
@@ -87,12 +90,19 @@ function getNotificationIcon(type: string) {
       return <Heart size={14} className="text-red fill-red shrink-0 mt-0.5" />;
     case 'FORUM_COMMENT':
       return <MessageCircle size={14} className="text-ink shrink-0 mt-0.5" />;
-    case 'VERIFICATION_APPROVED':
     case 'DOCUMENT_APPROVED':
+      return <Award size={14} className="text-green-700 shrink-0 mt-0.5" />;
+    case 'VERIFICATION_APPROVED':
       return <CheckCircle2 size={14} className="text-green-700 shrink-0 mt-0.5" />;
     case 'VERIFICATION_REJECTED':
     case 'DOCUMENT_REJECTED':
       return <XCircle size={14} className="text-red shrink-0 mt-0.5" />;
+    case 'DOCUMENT_DELETED':
+    case 'FORUM_THREAD_DELETED':
+    case 'FORUM_COMMENT_DELETED':
+      return <Trash2 size={14} className="text-red shrink-0 mt-0.5" />;
+    case 'DOCUMENT_UPDATED':
+      return <FileEdit size={14} className="text-ink shrink-0 mt-0.5" />;
     case 'VERIFICATION_PENDING':
       return <Clock size={14} className="text-red shrink-0 mt-0.5" />;
     default:
