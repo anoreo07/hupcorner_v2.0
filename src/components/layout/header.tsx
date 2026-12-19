@@ -20,9 +20,12 @@ import {
   Trash2,
   FileEdit,
   Award,
+  Loader2,
+  AlertCircle,
+  X,
 } from 'lucide-react';
 import { useSession, signOut } from 'next-auth/react';
-import { useUploadModal } from '@/hooks/use-upload-modal';
+import { useUploadModal, useBackgroundUpload } from '@/hooks/use-upload-modal';
 import { isPharmacyOrAdmin } from '@/lib/auth-helpers';
 import { resolveAvatarSrc } from '@/components/ui/avatar-preview-modal';
 import { AnimatedLogo } from './animated-logo';
@@ -92,8 +95,10 @@ function getNotificationIcon(type: string) {
       return <MessageCircle size={14} className="text-ink shrink-0 mt-0.5" />;
     case 'DOCUMENT_APPROVED':
       return <Award size={14} className="text-green-700 shrink-0 mt-0.5" />;
+    case 'DOCUMENT_UPLOAD_SUCCESS':
     case 'VERIFICATION_APPROVED':
       return <CheckCircle2 size={14} className="text-green-700 shrink-0 mt-0.5" />;
+    case 'DOCUMENT_UPLOAD_FAILED':
     case 'VERIFICATION_REJECTED':
     case 'DOCUMENT_REJECTED':
       return <XCircle size={14} className="text-red shrink-0 mt-0.5" />;
@@ -121,6 +126,7 @@ export function Header({ onMenuToggle }: HeaderProps) {
 
   const { data: session, status } = useSession();
   const { openModal } = useUploadModal();
+  const { bgUpload, resetBackgroundUpload } = useBackgroundUpload();
   const dropdownRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
 
@@ -151,7 +157,14 @@ export function Header({ onMenuToggle }: HeaderProps) {
     }
     fetchNotifications();
     const interval = setInterval(fetchNotifications, 60000);
-    return () => clearInterval(interval);
+    const onRefresh = () => {
+      fetchNotifications();
+    };
+    window.addEventListener('hup-notifications-refresh', onRefresh);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('hup-notifications-refresh', onRefresh);
+    };
   }, [isLoggedIn, fetchNotifications]);
 
   useEffect(() => {
@@ -216,8 +229,77 @@ export function Header({ onMenuToggle }: HeaderProps) {
           </Link>
         </div>
 
-        {/* Right: borderless upload icon + notification bell + profile button */}
+        {/* Right: minimized upload progress + borderless upload icon + notification bell + profile button */}
         <div className="flex items-center gap-2 sm:gap-3">
+          {/* Minimized background upload progress bar on top bar */}
+          {bgUpload.active && bgUpload.minimized && (
+            <div className="hidden md:flex items-center gap-2.5 border border-ink bg-paper-light px-3 py-1.5 max-w-[260px] lg:max-w-[320px]">
+              {bgUpload.status === 'uploading' && (
+                <button
+                  type="button"
+                  onClick={() => openModal('document')}
+                  className="flex items-center gap-2.5 min-w-0 text-left group"
+                  title="Nhấn để mở lại hộp thoại tải lên"
+                >
+                  <Loader2 size={14} className="animate-spin text-red shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-sans text-[11px] font-medium text-ink truncate group-hover:text-red transition-colors">
+                        {bgUpload.title || bgUpload.fileName || 'Đang đăng tài liệu...'}
+                      </span>
+                      <span className="font-mono text-[10px] font-bold text-red shrink-0">
+                        {bgUpload.progress}%
+                      </span>
+                    </div>
+                    <div className="w-full h-1 bg-ink/15 mt-1 overflow-hidden">
+                      <div
+                        className="h-full bg-red transition-all duration-300"
+                        style={{ width: `${bgUpload.progress}%` }}
+                      />
+                    </div>
+                  </div>
+                </button>
+              )}
+
+              {bgUpload.status === 'success' && (
+                <>
+                  <CheckCircle2 size={14} className="text-green-700 shrink-0" />
+                  <span className="font-sans text-[11px] font-medium text-ink truncate">
+                    Đã đăng &ldquo;{bgUpload.title}&rdquo;
+                  </span>
+                  <button
+                    type="button"
+                    onClick={resetBackgroundUpload}
+                    className="text-ink-lighter hover:text-ink shrink-0"
+                    aria-label="Đóng thông báo tiến trình"
+                  >
+                    <X size={13} />
+                  </button>
+                </>
+              )}
+
+              {bgUpload.status === 'error' && (
+                <>
+                  <AlertCircle size={14} className="text-red shrink-0" />
+                  <span
+                    className="font-sans text-[11px] font-medium text-red truncate"
+                    title={bgUpload.errorReason || bgUpload.message}
+                  >
+                    Đăng thất bại
+                  </span>
+                  <button
+                    type="button"
+                    onClick={resetBackgroundUpload}
+                    className="text-ink-lighter hover:text-ink shrink-0"
+                    aria-label="Đóng thông báo lỗi"
+                  >
+                    <X size={13} />
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
           {/* Upload icon only, no border */}
           <button
             type="button"
@@ -439,6 +521,56 @@ export function Header({ onMenuToggle }: HeaderProps) {
         </div>
       </div>
 
+      {/* Compact mobile upload progress bar when minimized */}
+      {bgUpload.active && bgUpload.minimized && (
+        <div className="md:hidden border-t border-ink/15 bg-paper-light px-4 py-2">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => (bgUpload.status === 'uploading' ? openModal('document') : resetBackgroundUpload())}
+              className="flex items-center gap-2 min-w-0 text-left flex-1"
+            >
+              {bgUpload.status === 'uploading' ? (
+                <Loader2 size={13} className="animate-spin text-red shrink-0" />
+              ) : bgUpload.status === 'success' ? (
+                <CheckCircle2 size={13} className="text-green-700 shrink-0" />
+              ) : (
+                <AlertCircle size={13} className="text-red shrink-0" />
+              )}
+              <span className="font-sans text-xs text-ink truncate">
+                {bgUpload.status === 'uploading'
+                  ? `Đang đăng "${bgUpload.title}"`
+                  : bgUpload.status === 'success'
+                  ? `Đã đăng "${bgUpload.title}" thành công`
+                  : `Đăng thất bại: ${bgUpload.errorReason || bgUpload.message}`}
+              </span>
+            </button>
+            {bgUpload.status === 'uploading' ? (
+              <span className="font-mono text-[11px] font-bold text-red shrink-0">
+                {bgUpload.progress}%
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={resetBackgroundUpload}
+                className="text-ink-lighter hover:text-ink shrink-0"
+                aria-label="Đóng"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+          {bgUpload.status === 'uploading' && (
+            <div className="w-full h-1 bg-ink/15 mt-1.5 overflow-hidden">
+              <div
+                className="h-full bg-red transition-all duration-300"
+                style={{ width: `${bgUpload.progress}%` }}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
       {/* News ticker */}
       <div className="news-ticker border-t border-ink/10">
         <div className="news-ticker-inner">
@@ -459,6 +591,15 @@ export function Header({ onMenuToggle }: HeaderProps) {
           <span>MIỄN PHÍ CHO CỘNG ĐỒNG HUP</span>
         </div>
       </div>
+      {/* Edge-to-edge bottom progress line while background uploading */}
+      {bgUpload.active && bgUpload.minimized && bgUpload.status === 'uploading' && (
+        <div className="w-full h-[3px] bg-ink/10 overflow-hidden">
+          <div
+            className="h-full bg-red transition-all duration-300"
+            style={{ width: `${bgUpload.progress}%` }}
+          />
+        </div>
+      )}
     </header>
   );
 }

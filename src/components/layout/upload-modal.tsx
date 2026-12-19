@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { Dialog } from '@/components/ui/dialog';
-import { useUploadModal } from '@/hooks/use-upload-modal';
+import { useUploadModal, useBackgroundUpload, notifyNotificationsRefresh } from '@/hooks/use-upload-modal';
 import { isPharmacyOrAdmin } from '@/lib/auth-helpers';
 import { uploadFileWithChunking, needsChunking, calculateChunks } from '@/utils/file-chunking';
 import { uploadDocument, getMajors, getSubjects } from '@/lib/supabase';
@@ -12,10 +12,51 @@ import type { DocumentType, Major, Subject } from '@/types/database';
 import JSZip from 'jszip';
 import { PDFDocument } from 'pdf-lib';
 import { UploadGuideModal } from '@/components/ui/UploadGuideModal';
+import toast from 'react-hot-toast';
 
 type Step = 'choose' | 'document-form' | 'video-form' | 'done';
 
 const DESC_MAX_LENGTH = 150;
+const MAX_UPLOAD_SIZE_BYTES = 500 * 1024 * 1024; // 500MB
+const ALLOWED_EXTENSIONS = new Set([
+  '.pdf',
+  '.doc',
+  '.docx',
+  '.xls',
+  '.xlsx',
+  '.ppt',
+  '.pptx',
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+  '.gif',
+  '.zip',
+  '.rar',
+  '.txt',
+]);
+
+function validateSelectedFiles(files: File[]): string | null {
+  let totalSize = 0;
+  for (const file of files) {
+    if (file.size === 0) {
+      return `Tệp "${file.name}" bị rỗng (0 byte), vui lòng chọn tệp khác.`;
+    }
+    const lastDot = file.name.lastIndexOf('.');
+    const ext = lastDot > 0 ? file.name.slice(lastDot).toLowerCase() : '';
+    if (!ext || !ALLOWED_EXTENSIONS.has(ext)) {
+      return `Loại tệp "${ext || file.name}" không phù hợp. Hệ thống hỗ trợ: PDF, Word, Excel, PowerPoint, ảnh (JPG/PNG/WEBP/GIF), ZIP, RAR, TXT.`;
+    }
+    if (file.size > MAX_UPLOAD_SIZE_BYTES) {
+      return `Dung lượng tệp "${file.name}" quá cao (${(file.size / 1024 / 1024).toFixed(1)} MB). Giới hạn tối đa là 500 MB.`;
+    }
+    totalSize += file.size;
+  }
+  if (totalSize > MAX_UPLOAD_SIZE_BYTES) {
+    return `Tổng dung lượng các tệp quá cao (${(totalSize / 1024 / 1024).toFixed(1)} MB). Giới hạn tối đa là 500 MB.`;
+  }
+  return null;
+}
 
 function isValidAcademicYear(value: string): boolean {
   const match = value.match(/^(\d{4})-(\d{4})$/);
@@ -48,6 +89,9 @@ export function UploadModal() {
   const role = user?.role;
   const isPharmacyStudent = isPharmacyOrAdmin(role);
   const { isOpen, closeModal, uploadType } = useUploadModal();
+  const { updateBackgroundUpload, resetBackgroundUpload } = useBackgroundUpload();
+  const isOpenRef = useRef(isOpen);
+  const submittingRef = useRef(false);
   const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -89,7 +133,16 @@ export function UploadModal() {
   const [videoSubmitting, setVideoSubmitting] = useState(false);
 
   useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
+
+  useEffect(() => {
     if (isOpen) {
+      if (submittingRef.current) {
+        // Restore active upload view without resetting form
+        setStep('document-form');
+        return;
+      }
       setStep(uploadType === 'document' ? 'document-form' : uploadType === 'video' ? 'video-form' : 'choose');
       resetForm();
       getMajors().then(setMajors).catch(() => {});
@@ -248,6 +301,24 @@ export function UploadModal() {
     return { blob, fileName: `${safeTitle}.zip`, mimeType: 'application/zip' };
   }
 
+  const recordUploadFailureNotification = async (docTitle: string, reason: string) => {
+    if (!isLoggedIn) return;
+    try {
+      await fetch('/api/user/notifications', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'DOCUMENT_UPLOAD_FAILED',
+          title: 'Đăng tải tài liệu thất bại',
+          message: `Không thể đăng "${docTitle}": ${reason}`,
+        }),
+      });
+      notifyNotificationsRefresh();
+    } catch {
+      // non-blocking
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title || selectedFiles.length === 0) return;
@@ -255,8 +326,37 @@ export function UploadModal() {
       setAcademicYearError('Định dạng không hợp lệ. VD: 2024-2025');
       return;
     }
+
+    const docTitle = title.trim();
+    const displayFileName =
+      selectedFiles.length === 1 ? selectedFiles[0].name : `${selectedFiles.length} tệp đính kèm`;
+
+    // Validate file size & type before starting upload
+    const validationError = validateSelectedFiles(selectedFiles);
+    if (validationError) {
+      setUploadStatus('error');
+      setUploadMessage(validationError);
+      toast.error(validationError);
+      void recordUploadFailureNotification(docTitle, validationError);
+      return;
+    }
+
     setSubmitting(true);
+    submittingRef.current = true;
     setUploadStatus('uploading');
+    setUploadProgress(2);
+    setUploadMessage('Đang chuẩn bị tệp tải lên...');
+
+    updateBackgroundUpload({
+      active: true,
+      minimized: false,
+      title: docTitle,
+      fileName: displayFileName,
+      progress: 2,
+      status: 'uploading',
+      message: 'Đang chuẩn bị tệp tải lên...',
+      errorReason: undefined,
+    });
 
     try {
       let uploadFile: File;
@@ -272,14 +372,23 @@ export function UploadModal() {
           docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
           ppt: 'application/vnd.ms-powerpoint',
           pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+          xls: 'application/vnd.ms-excel',
+          xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
           jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
+          webp: 'image/webp', gif: 'image/gif', zip: 'application/zip', txt: 'text/plain',
         };
         actualMimeType = ext ? (mimeMap[ext] || uploadFile.type || null) : (uploadFile.type || null);
       } else {
+        updateBackgroundUpload({ progress: 5, message: 'Đang gộp/nén các tệp...' });
         const { blob, fileName, mimeType } = await processMultipleFiles(selectedFiles);
         uploadFile = new File([blob], fileName, { type: mimeType });
         actualFileName = fileName;
         actualMimeType = mimeType;
+        if (uploadFile.size > MAX_UPLOAD_SIZE_BYTES) {
+          throw new Error(
+            `Dung lượng tệp sau khi gộp quá cao (${(uploadFile.size / 1024 / 1024).toFixed(1)} MB). Giới hạn tối đa là 500 MB.`
+          );
+        }
       }
 
       const channelId = process.env.NEXT_PUBLIC_TELEGRAM_CHANNEL_ID || '-1003810443754';
@@ -296,23 +405,31 @@ export function UploadModal() {
       const chunkCount = calculateChunks(uploadFile.size);
 
       if (isChunked) {
-        setUploadMessage(`Chia nhỏ file thành ${chunkCount} phần...`);
+        const chunkMsg = `Chia nhỏ file thành ${chunkCount} phần...`;
+        setUploadMessage(chunkMsg);
+        updateBackgroundUpload({ message: chunkMsg });
       }
 
       const fileIds = await uploadFileWithChunking(uploadFile, channelId, (progress, message) => {
-        setUploadProgress(progress);
-        setUploadMessage(message || (isChunked ? `Đang upload... (${progress}%)` : `Đang upload... (${progress}%)`));
+        const clamped = Math.min(96, Math.max(progress, 5));
+        const msg = message || `Đang tải lên... (${clamped}%)`;
+        setUploadProgress(clamped);
+        setUploadMessage(msg);
+        updateBackgroundUpload({ progress: clamped, message: msg });
       }, botIndex);
 
-      if (!fileIds || fileIds.length === 0) throw new Error('Upload thất bại');
+      if (!fileIds || fileIds.length === 0) {
+        throw new Error('Không thể tải tệp lên máy chủ lưu trữ. Vui lòng thử lại.');
+      }
 
       const isChunkedResult = fileIds.length > 1;
       const fileId = isChunkedResult ? `chunk:${fileIds.join(',')}` : fileIds[0];
-      setUploadProgress(100);
-      setUploadMessage('Đang lưu thông tin...');
+      setUploadProgress(98);
+      setUploadMessage('Đang lưu thông tin tài liệu...');
+      updateBackgroundUpload({ progress: 98, message: 'Đang lưu thông tin tài liệu...' });
 
       await uploadDocument({
-        title: title.trim(),
+        title: docTitle,
         document_type: documentType,
         storage_provider: 'telegram',
         file_path: fileId,
@@ -330,14 +447,53 @@ export function UploadModal() {
         uploader_name: isLoggedIn ? (anonymous ? 'Người dùng ẩn danh' : (user?.username || null)) : 'Người dùng ẩn danh',
       });
 
+      setUploadProgress(100);
       setUploadStatus('success');
       setStep('done');
-    } catch (err) {
+      notifyNotificationsRefresh();
+
+      if (!isOpenRef.current) {
+        updateBackgroundUpload({
+          active: true,
+          minimized: true,
+          progress: 100,
+          status: 'success',
+          message: `Đã đăng "${docTitle}" thành công!`,
+        });
+        toast.success(`Đăng tải "${docTitle}" thành công! Đã gửi thông báo về tài khoản.`);
+        setTimeout(() => {
+          resetBackgroundUpload();
+        }, 6000);
+      } else {
+        resetBackgroundUpload();
+      }
+    } catch (err: any) {
+      const rawMsg = err instanceof Error ? err.message : '';
+      const reason =
+        rawMsg && rawMsg !== 'Failed to upload document'
+          ? rawMsg
+          : 'Không thể hoàn tất tải lên tài liệu (lỗi kết nối hoặc máy chủ). Vui lòng thử lại.';
+
       setUploadStatus('error');
-      setUploadMessage('Upload thất bại. Vui lòng thử lại.');
+      setUploadMessage(reason);
+      void recordUploadFailureNotification(docTitle, reason);
+      toast.error(`Đăng tài liệu thất bại: ${reason}`);
+
+      if (!isOpenRef.current) {
+        updateBackgroundUpload({
+          active: true,
+          minimized: true,
+          status: 'error',
+          message: reason,
+          errorReason: reason,
+        });
+      } else {
+        resetBackgroundUpload();
+      }
       console.error(err);
     } finally {
       setSubmitting(false);
+      submittingRef.current = false;
     }
   };
 
@@ -393,7 +549,7 @@ export function UploadModal() {
   return (
     <Dialog
       open={isOpen}
-      onClose={submitting || videoSubmitting ? () => {} : closeModal}
+      onClose={videoSubmitting ? () => {} : closeModal}
       title={modalTitle}
       className="max-w-2xl"
     >
@@ -576,14 +732,20 @@ export function UploadModal() {
             )}
 
             {uploadStatus === 'uploading' && (
-              <div className="mt-3 space-y-2">
+              <div className="mt-3 space-y-2 border border-ink/20 bg-paper-light p-3">
+                <div className="flex items-center justify-between font-mono text-meta">
+                  <span className="text-ink truncate">{uploadMessage}</span>
+                  <span className="text-red font-bold shrink-0 ml-2">{uploadProgress}%</span>
+                </div>
                 <div className="w-full bg-ink/10 h-1.5">
                   <div
                     className="h-full bg-red transition-all duration-300"
                     style={{ width: `${uploadProgress}%` }}
                   />
                 </div>
-                <p className="font-mono text-meta text-ink-lighter">{uploadMessage}</p>
+                <p className="font-sans text-xs text-ink-lighter">
+                  Bạn có thể nhấn ra bên ngoài hộp thoại để tiếp tục duyệt web — tiến trình sẽ hiển thị trên thanh điều hướng.
+                </p>
               </div>
             )}
 
@@ -730,8 +892,8 @@ export function UploadModal() {
           </div>
 
           <div className="flex items-center gap-3">
-            <button type="button" onClick={closeModal} className="btn-outline flex-1" disabled={submitting}>
-              Huỷ
+            <button type="button" onClick={closeModal} className="btn-outline flex-1">
+              {submitting ? 'Ẩn xuống thanh điều hướng' : 'Huỷ'}
             </button>
             <button type="submit" disabled={!canSubmit} className="btn-primary flex-1 disabled:opacity-50">
               {submitting ? (

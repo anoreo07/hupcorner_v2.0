@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getAuthToken } from '@/lib/auth-token';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { isAdminRole, isValidUuid } from '@/lib/auth-helpers';
+import { createUserNotification } from '@/lib/notifications';
 import { z } from 'zod';
 
 const uploadSchema = z.object({
@@ -79,6 +80,19 @@ export async function POST(req: NextRequest) {
     if (error) {
       console.error('Upload document DB error:', error);
       return NextResponse.json({ error: 'Không thể lưu tài liệu' }, { status: 500 });
+    }
+
+    if (isValidUuid(rawUserId)) {
+      await createUserNotification({
+        userId: rawUserId,
+        type: 'DOCUMENT_UPLOAD_SUCCESS',
+        title: 'Đăng tải tài liệu thành công',
+        message:
+          safeStatus === 'APPROVED'
+            ? `Tài liệu "${data.title}" đã được đăng tải công khai trên HUP Corner.`
+            : `Tài liệu "${data.title}" đã được tải lên thành công và đang chờ Admin phê duyệt.`,
+        link: safeStatus === 'APPROVED' ? `/documents/${data.id}` : '/profile',
+      });
     }
 
     return NextResponse.json(data);

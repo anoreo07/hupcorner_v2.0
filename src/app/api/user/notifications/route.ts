@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthToken } from '@/lib/auth-token';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { isValidUuid } from '@/lib/auth-helpers';
+import { createUserNotification } from '@/lib/notifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -90,6 +91,46 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
   } catch (err) {
     console.error('PATCH /api/user/notifications error:', err);
+    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const token = await getAuthToken(req);
+    if (!token) {
+      return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
+    }
+
+    const userId = (token as any).id;
+    if (!isValidUuid(userId)) {
+      return NextResponse.json({ success: true });
+    }
+
+    const body = await req.json().catch(() => ({}));
+    // Only allow recording client-side upload failure notifications for the current user
+    if (body?.type !== 'DOCUMENT_UPLOAD_FAILED') {
+      return NextResponse.json({ error: 'Unsupported notification type' }, { status: 400 });
+    }
+
+    const title = typeof body?.title === 'string' && body.title.trim()
+      ? body.title.trim()
+      : 'Đăng tải tài liệu thất bại';
+    const message = typeof body?.message === 'string' && body.message.trim()
+      ? body.message.trim()
+      : 'Đã xảy ra lỗi khi tải lên tài liệu. Vui lòng thử lại.';
+
+    await createUserNotification({
+      userId,
+      type: 'DOCUMENT_UPLOAD_FAILED',
+      title,
+      message,
+      link: null,
+    });
+
+    return NextResponse.json({ success: true }, { status: 201 });
+  } catch (err) {
+    console.error('POST /api/user/notifications error:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }
