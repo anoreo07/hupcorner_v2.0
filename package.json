@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "rm -rf .test-dist && tsc --module commonjs --target ES2020 --moduleResolution node --outDir .test-dist --esModuleInterop --skipLibCheck src/lib/seasonal/types.ts src/lib/seasonal/lunar.ts src/lib/seasonal/presets.ts src/lib/seasonal/resolver.ts tests/seasonal.test.ts && node --test .test-dist/tests/seasonal.test.js && rm -rf .test-dist"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.4",

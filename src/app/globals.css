@@ -184,6 +184,15 @@
     0% { transform: translateX(0); }
     100% { transform: translateX(-50%); }
   }
+  @media (prefers-reduced-motion: reduce) {
+    .news-ticker-inner {
+      animation: none !important;
+    }
+    .seasonal-motion {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
 }
 
 @layer utilities {

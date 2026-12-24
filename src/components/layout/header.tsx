@@ -23,12 +23,15 @@ import {
   Loader2,
   AlertCircle,
   X,
+  Sparkles,
 } from 'lucide-react';
 import { useSession, signOut } from 'next-auth/react';
 import { useUploadModal, useBackgroundUpload } from '@/hooks/use-upload-modal';
 import { isPharmacyOrAdmin } from '@/lib/auth-helpers';
 import { resolveAvatarSrc } from '@/components/ui/avatar-preview-modal';
 import { AnimatedLogo } from './animated-logo';
+import { SeasonalLogo } from '@/components/seasonal/seasonal-logo';
+import { useSeasonal } from '@/components/seasonal/seasonal-context';
 import type { UserNotification, Notification as SystemNotification } from '@/types/database';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
@@ -127,6 +130,7 @@ export function Header({ onMenuToggle }: HeaderProps) {
   const { data: session, status } = useSession();
   const { openModal } = useUploadModal();
   const { bgUpload, resetBackgroundUpload } = useBackgroundUpload();
+  const { active: seasonalActive, rawActive: seasonalRawActive, effectsDisabled, toggleEffectsDisabled } = useSeasonal();
   const dropdownRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
 
@@ -225,7 +229,9 @@ export function Header({ onMenuToggle }: HeaderProps) {
             <Menu size={24} />
           </button>
           <Link href="/home">
-            <AnimatedLogo />
+            <SeasonalLogo>
+              <AnimatedLogo />
+            </SeasonalLogo>
           </Link>
         </div>
 
@@ -301,6 +307,18 @@ export function Header({ onMenuToggle }: HeaderProps) {
           )}
 
           {/* Upload icon only, no border */}
+          {seasonalRawActive && (
+            <button
+              type="button"
+              onClick={toggleEffectsDisabled}
+              title={effectsDisabled ? 'Bật hiệu ứng sự kiện' : 'Tắt hiệu ứng sự kiện'}
+              aria-label={effectsDisabled ? 'Bật hiệu ứng' : 'Tắt hiệu ứng'}
+              className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 border border-ink/25 bg-paper-light font-mono text-[10px] uppercase tracking-[0.12em] text-ink-lighter hover:border-ink hover:text-ink transition-colors"
+            >
+              <Sparkles size={12} className={effectsDisabled ? 'opacity-40' : 'text-red'} />
+              <span className="hidden sm:inline">{effectsDisabled ? 'Bật hiệu ứng' : 'Tắt hiệu ứng'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -572,23 +590,29 @@ export function Header({ onMenuToggle }: HeaderProps) {
       )}
 
       {/* News ticker */}
-      <div className="news-ticker border-t border-ink/10">
+      <div className="news-ticker border-t border-ink/10 relative">
         <div className="news-ticker-inner">
-          <span>KHO TÀNG TRI THỨC HỌC THUẬT DÀNH CHO SINH VIÊN HUP</span>
-          <span className="text-red">■</span>
-          <span>ĐỀ THI • BÀI GIẢNG • GIÁO TRÌNH</span>
-          <span className="text-red">■</span>
-          <span>ĐÓNG GÓP VÀ CHIA SẺ TRI THỨC</span>
-          <span className="text-red">■</span>
-          <span>MIỄN PHÍ CHO CỘNG ĐỒNG HUP</span>
-          <span className="text-red">■</span>
-          <span>KHO TÀNG TRI THỨC HỌC THUẬT DÀNH CHO SINH VIÊN HUP</span>
-          <span className="text-red">■</span>
-          <span>ĐỀ THI • BÀI GIẢNG • GIÁO TRÌNH</span>
-          <span className="text-red">■</span>
-          <span>ĐÓNG GÓP VÀ CHIA SẺ TRI THỨC</span>
-          <span className="text-red">■</span>
-          <span>MIỄN PHÍ CHO CỘNG ĐỒNG HUP</span>
+          {(() => {
+            const defaultItems = [
+              'KHO TÀNG TRI THỨC HỌC THUẬT DÀNH CHO SINH VIÊN HUP',
+              'ĐỀ THI • BÀI GIẢNG • GIÁO TRÌNH',
+              'ĐÓNG GÓP VÀ CHIA SẺ TRI THỨC',
+              'MIỄN PHÍ CHO CỘNG ĐỒNG HUP',
+            ];
+            const useSeasonalTicker =
+              seasonalActive &&
+              seasonalActive.event.decor_config.tickerOverride &&
+              seasonalActive.resolvedTickerMessages.length > 0;
+            const items = useSeasonalTicker ? seasonalActive.resolvedTickerMessages : defaultItems;
+            const doubled = [...items, ...items];
+            const dotColor = useSeasonalTicker ? seasonalActive.event.accent_color : '#D43B2C';
+            return doubled.map((text, idx) => (
+              <span key={`${idx}-${text}`} className="inline-flex items-center gap-8">
+                <span>{text}</span>
+                <span style={{ color: dotColor }}>■</span>
+              </span>
+            ));
+          })()}
         </div>
       </div>
       {/* Edge-to-edge bottom progress line while background uploading */}
