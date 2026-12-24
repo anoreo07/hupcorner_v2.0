@@ -291,7 +291,7 @@ export default function ApprovedThankYouClient({
                     Khoa / Môn học
                   </p>
                   <p className="font-sans text-xs font-medium text-ink truncate">
-                    {document.majors?.name || 'Đa khoa'} • {document.subject_name || 'Chung'}
+                    {document.majors?.name || 'Khác'} • {document.subject_name || 'Chung'}
                   </p>
                 </div>
               </div>

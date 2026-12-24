@@ -17,6 +17,11 @@ import { downloadFileParallel } from '@/utils/file-chunking';
 import { toast } from 'react-hot-toast';
 import dayjs from 'dayjs';
 import { documentTypeLabels, documentTypeVariants } from '@/components/editorial/document-card';
+import {
+  formatDocumentSize,
+  getDocumentFormatLabel,
+  recordRecentlyViewedDocument,
+} from '@/lib/document-format';
 
 import type { User } from '@/types/database';
 
@@ -96,6 +101,14 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
       })
       .catch(() => {});
     loadReviews();
+    recordRecentlyViewedDocument({
+      id: document.id,
+      title: document.title,
+      majorName: document.majors?.name || 'Khác',
+      fileName: document.file_name,
+      mimeType: document.mime_type,
+      fileSize: document.file_size,
+    });
   }, [document.id]);
 
   // For chunked Telegram files (>4MB), merge chunks client-side via /api/telegram/download-chunk
@@ -326,7 +339,7 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
           )}
         </div>
         <p className="text-body-sm text-ink-lighter">
-          {document.majors?.name || 'Đa khoa'} • {document.subject_name || 'Chung'} {document.academic_year ? `• Năm ${document.academic_year}` : ''}
+          {document.majors?.name || 'Khác'} • {document.subject_name || 'Chung'} {document.academic_year ? `• Năm ${document.academic_year}` : ''}
         </p>
       </div>
 
@@ -455,7 +468,7 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
         <h2 className="section-heading mb-8">Thông tin tài liệu</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-y-5 gap-x-16">
           <InfoRow label="Môn học" value={document.subject_name || 'Đang cập nhật'} />
-          <InfoRow label="Khoa" value={document.majors?.name || 'Đa khoa'} />
+          <InfoRow label="Khoa" value={document.majors?.name || 'Khác'} />
           <InfoRow label="Học kỳ" value={document.academic_year ? `Năm ${document.academic_year}` : 'Không có'} />
           <InfoRow label="Loại tài liệu" value={
             <Badge variant={documentTypeVariants[document.document_type]}>{documentTypeLabels[document.document_type] || 'Khác'}</Badge>
@@ -565,11 +578,11 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
                     {doc.title}
                   </h3>
                   <p className="text-body-sm text-ink-lighter mb-4 line-clamp-1">
-                    {doc.majors?.name || 'Đa khoa'} • {doc.subject_name || 'Chung'}
+                    {doc.majors?.name || 'Khác'} • {doc.subject_name || 'Chung'}
                   </p>
                 </div>
                 <div className="flex items-center justify-between gap-3 font-mono text-meta uppercase tracking-[0.1em] text-ink-lighter pt-3 border-t border-ink/20">
-                  <span>{doc.mime_type?.includes('pdf') ? 'PDF' : 'DOC'} • {((doc.file_size || 0) / (1024 * 1024)).toFixed(1)} MB</span>
+                  <span>{getDocumentFormatLabel(doc.file_name, doc.mime_type)} • {formatDocumentSize(doc.file_size)}</span>
                   <span className="flex items-center gap-1"><Download size={11} strokeWidth={1.5} />{doc.download_count || 0}</span>
                 </div>
               </Link>

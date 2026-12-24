@@ -3,6 +3,7 @@
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { DocumentWithMajor, DocumentType } from '@/types/database';
+import { formatDocumentSize, getDocumentFormatLabel } from '@/lib/document-format';
 import { Eye, Download, ArrowRight, BookOpen, FileText, ScrollText, FilePlus, HelpCircle } from 'lucide-react';
 
 export const documentTypeVariants: Record<DocumentType, 'default' | 'success' | 'warning' | 'danger' | 'info'> = {
@@ -54,7 +55,7 @@ export function DocumentCard({ doc, index }: DocumentCardProps) {
         </h3>
       </Link>
 
-      <p className="text-body-sm text-ink-lighter mb-6">{doc.majors?.name || 'Đa khoa'}</p>
+      <p className="text-body-sm text-ink-lighter mb-6">{doc.majors?.name || 'Khác'}</p>
 
       {doc.description && (
         <p className="text-body-sm text-ink-lighter/70 mb-4 line-clamp-2">{doc.description}</p>
@@ -63,7 +64,7 @@ export function DocumentCard({ doc, index }: DocumentCardProps) {
       <div className="flex items-center justify-between pt-4 border-t border-ink/20">
         <div className="flex flex-col gap-1">
           <span className="font-mono text-meta uppercase tracking-[0.1em] text-ink-lighter">
-            {doc.mime_type?.includes('pdf') ? 'PDF' : 'DOC'} &bull; {((doc.file_size || 0) / (1024 * 1024)).toFixed(1)} MB
+            {getDocumentFormatLabel(doc.file_name, doc.mime_type)} &bull; {formatDocumentSize(doc.file_size)}
           </span>
           <div className="flex items-center gap-3 font-mono text-meta uppercase tracking-[0.1em] text-ink-lighter">
             <span className="flex items-center gap-1"><Eye size={11} strokeWidth={1.5} />{doc.view_count || 0}</span>
