@@ -96,9 +96,10 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    // 2. Fetch public active event from server; fallback to code presets if API fails
+    // 2. Fetch public active event from server (works for all visitors, logged-in or logged-out);
+    // fallback to code presets if API fails
     try {
-      const res = await fetch('/api/seasonal/active');
+      const res = await fetch('/api/seasonal/active', { cache: 'no-store' });
       if (res.ok) {
         const json = await res.json();
         setRawActive(json?.active ?? null);

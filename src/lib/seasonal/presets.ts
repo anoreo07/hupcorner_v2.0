@@ -41,7 +41,7 @@ export const DEFAULT_SEASONAL_EVENTS: SeasonalEventConfig[] = [
     decor_config: {
       logoAccessory: true,
       particles: true,
-      particleDensity: 40,
+      particleDensity: 50,
       particleSpeed: 1,
       particleSize: 1,
       headerGarland: true,

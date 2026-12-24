@@ -67,24 +67,24 @@ export default function SeasonalCanvas({ eventKey, decor, vnDateIso }: SeasonalC
     resize();
 
     const isMobile = width < 768;
-    const baseDensity = decor.particleDensity ?? 40;
+    const baseDensity = decor.particleDensity ?? 50;
     const count =
       eventKey === 'christmas'
-        ? Math.max(10, Math.round(isMobile ? Math.min(20, baseDensity * 0.5) : baseDensity))
+        ? Math.min(140, Math.max(20, Math.round(isMobile ? baseDensity * 0.75 : baseDensity * 1.6)))
         : Math.max(8, Math.round(isMobile ? baseDensity * 0.5 : baseDensity));
     const speedMult = decor.particleSpeed ?? 1;
     const sizeMult = decor.particleSize ?? 1;
 
     // Sample X coordinate denser along left/right margins, sparser over central content column
     const pickMarginWeightedX = () => {
-      const marginW = width >= 1280 ? Math.max(110, (width - 1040) / 2) : width * 0.18;
-      if (Math.random() < 0.76) {
+      const marginW = width >= 1280 ? Math.max(120, (width - 1020) / 2) : width * 0.2;
+      if (Math.random() < 0.72) {
         // Spawn in left or right margin
         return Math.random() < 0.5
           ? Math.random() * marginW
           : width - Math.random() * marginW;
       }
-      // Sparse snow over content column
+      // Gentle snow over content column
       return marginW + Math.random() * Math.max(1, width - marginW * 2);
     };
 
@@ -94,25 +94,25 @@ export default function SeasonalCanvas({ eventKey, decor, vnDateIso }: SeasonalC
     const spawnAmbient = (randomPos: boolean): GenericParticle => {
       const layer = Math.floor(Math.random() * 3);
       if (eventKey === 'christmas') {
-        // ~1/5 are 6-arm snowflake crystals (diameter 8-12px -> radius 4-6px),
-        // ~4/5 are fine dots (diameter 1.5-3px -> radius 0.75-1.5px).
-        const isCrystal = Math.random() < 0.2;
+        // ~1/4 are 6-arm snowflake crystals (diameter 12-18px -> radius 6-9px),
+        // ~3/4 are crisp dots (diameter 2.6-4.8px -> radius 1.3-2.4px).
+        const isCrystal = Math.random() < 0.25;
         const radius = isCrystal
-          ? (4 + Math.random() * 2) * sizeMult
-          : (0.75 + Math.random() * 0.75) * sizeMult;
-        const speeds = [0.42, 0.72, 1.05];
+          ? (6 + Math.random() * 3) * sizeMult
+          : (1.3 + Math.random() * 1.1) * sizeMult;
+        const speeds = [0.45, 0.78, 1.12];
         return {
           x: pickMarginWeightedX(),
-          y: randomPos ? Math.random() * height : -14 - Math.random() * 40,
-          vx: (Math.random() - 0.5) * 0.2,
+          y: randomPos ? Math.random() * height : -18 - Math.random() * 45,
+          vx: (Math.random() - 0.5) * 0.22,
           vy: (isCrystal ? speeds[layer] * 0.85 : speeds[layer]) * (0.85 + Math.random() * 0.3) * speedMult,
           size: radius,
           layer,
           angle: Math.random() * Math.PI * 2,
-          spin: isCrystal ? (Math.random() - 0.5) * 0.014 : 0,
+          spin: isCrystal ? (Math.random() - 0.5) * 0.015 : 0,
           swayPhase: Math.random() * Math.PI * 2,
           swaySpeed: 0.009 + Math.random() * 0.013,
-          opacity: 0.6 + Math.random() * 0.3, // 0.6–0.9
+          opacity: 0.62 + Math.random() * 0.3, // 0.62–0.92
           color: '#8FA9C4',
           kind: isCrystal ? 'snow-crystal' : 'snow',
         };
@@ -311,7 +311,7 @@ export default function SeasonalCanvas({ eventKey, decor, vnDateIso }: SeasonalC
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
         ctx.strokeStyle = p.color;
-        ctx.lineWidth = 1;
+        ctx.lineWidth = 1.25;
         ctx.lineCap = 'round';
         const r = p.size;
         const barbOffset = r * 0.62;
