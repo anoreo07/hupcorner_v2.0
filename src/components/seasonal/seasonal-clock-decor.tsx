@@ -62,15 +62,20 @@ export function SeasonalClockTopBorder() {
   const key = active.event.event_key;
 
   if (key === 'christmas') {
+    // Soft snow drift perched directly along the top outer border of the clock card
+    // (position absolute, protrudes slightly outward, zero layout shift, never covers text)
     return (
-      <div aria-hidden="true" className="pointer-events-none select-none -mx-8 -mt-8 mb-5 overflow-hidden">
-        <svg viewBox="0 0 400 18" preserveAspectRatio="none" className="w-full h-4">
-          <rect width="400" height="4" fill="#B83020" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none select-none absolute -top-[10px] -left-[2px] -right-[2px] h-[18px] overflow-visible z-10"
+      >
+        <svg viewBox="0 0 420 22" preserveAspectRatio="none" className="w-full h-full overflow-visible">
           <path
-            d="M0,4 L400,4 L400,10 Q370,17 340,10 T280,12 T220,9 T160,14 T100,9 T40,13 T0,10 Z"
+            d="M4,11 C12,3 32,2 48,7 C62,11 76,3 98,5 C120,7 132,1 158,4 C182,7 196,2 222,5 C248,8 264,2 290,5 C312,8 326,2 350,6 C370,9 388,2 406,6 C414,8 417,11 416,13 C408,16 394,14 382,16 C366,18 352,13 332,16 C310,19 294,13 272,16 C250,18 234,13 212,16 C188,19 170,13 148,16 C126,18 110,13 88,16 C64,19 46,13 26,16 C14,17 4,15 4,11 Z"
             fill="#FFFFFF"
-            stroke="#111111"
-            strokeWidth="0.9"
+            stroke="#8FA9C4"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
           />
         </svg>
       </div>

@@ -37,44 +37,52 @@ export function SeasonalHeaderGarland() {
   const key = active.event.event_key;
 
   if (key === 'christmas') {
-    const bulbs = [
-      '#D43B2C', '#EAB308', '#15803D', '#2563EB', '#D43B2C',
-      '#EAB308', '#15803D', '#D43B2C', '#2563EB', '#EAB308',
-      '#15803D', '#D43B2C', '#EAB308', '#15803D', '#2563EB',
-      '#D43B2C',
-    ];
+    const palette = ['#D43B2C', '#C9A227', '#2F6B4F'];
+    const durations = ['3.4s', '4.3s', '3.9s', '4.9s', '3.6s'];
+    const segmentCount = 34; // 34 * 64px = 2176px, clipped cleanly to viewport width (375 / 768 / 1440+)
+
     return (
       <div
         aria-hidden="true"
-        className="pointer-events-none select-none w-full overflow-hidden h-5 relative -mt-px z-10"
+        className="pointer-events-none select-none absolute left-0 right-0 top-full h-[15px] overflow-hidden z-20 flex flex-nowrap"
       >
-        <svg viewBox="0 0 1200 24" preserveAspectRatio="none" className="w-full h-full">
-          <path
-            d="M0,2 Q75,14 150,2 T300,2 T450,2 T600,2 T750,2 T900,2 T1050,2 T1200,2"
-            fill="none"
-            stroke="#222222"
-            strokeWidth="1.5"
-          />
-          {bulbs.map((color, idx) => {
-            const x = 38 + idx * 74;
-            const y = idx % 2 === 0 ? 11 : 8;
-            return (
-              <g key={idx}>
-                <rect x={x - 2} y={y - 3} width="4" height="3" fill="#222222" />
-                <circle
-                  cx={x}
-                  cy={y + 3}
-                  r="4"
-                  fill={color}
-                  stroke="#111111"
-                  strokeWidth="0.8"
-                  className={shouldAnimate ? 'seasonal-motion seasonal-twinkle' : ''}
-                  style={shouldAnimate ? { animationDelay: `${(idx % 4) * 0.65}s` } : undefined}
-                />
-              </g>
-            );
-          })}
-        </svg>
+        {Array.from({ length: segmentCount }, (_, idx) => {
+          const color = palette[idx % 3];
+          return (
+            <svg
+              key={idx}
+              viewBox="0 0 64 15"
+              className="w-[64px] h-[15px] shrink-0 overflow-visible"
+            >
+              {/* Delicate scalloped wire flush against bottom edge of black ticker */}
+              <path
+                d="M0,1 Q32,10 64,1"
+                fill="none"
+                stroke="#222222"
+                strokeWidth="1.1"
+                strokeOpacity="0.82"
+              />
+              {/* Socket */}
+              <rect x="30.7" y="4.5" width="2.6" height="2.2" fill="#222222" />
+              {/* Small round bulb (never stretched at any viewport width) */}
+              <circle
+                cx="32"
+                cy="9"
+                r="2.7"
+                fill={color}
+                className={shouldAnimate ? 'seasonal-motion seasonal-twinkle' : ''}
+                style={
+                  shouldAnimate
+                    ? {
+                        animationDuration: durations[idx % durations.length],
+                        animationDelay: `${((idx * 0.79) % 4.1).toFixed(2)}s`,
+                      }
+                    : undefined
+                }
+              />
+            </svg>
+          );
+        })}
       </div>
     );
   }
@@ -181,24 +189,32 @@ export function SeasonalHeaderGarland() {
 }
 
 export function SeasonalTickerSnowCap() {
-  const { active } = useSeasonal();
-  if (!active || !active.event.decor_config.tickerSnow) return null;
-  if (active.event.event_key !== 'christmas') return null;
+  // Intentionally removed white snow overlay on top of the black ticker bar for Christmas
+  return null;
+}
 
-  return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none select-none absolute top-0 left-0 right-0 h-[7px] overflow-hidden z-10"
-    >
-      <svg viewBox="0 0 1200 10" preserveAspectRatio="none" className="w-full h-full">
-        <path
-          d="M0,0 L1200,0 L1200,4 Q1160,9 1120,4 T1040,5 T960,3 T880,6 T800,3 T720,7 T640,4 T560,6 T480,3 T400,6 T320,4 T240,7 T160,3 T80,6 T0,4 Z"
-          fill="#FFFFFF"
-          fillOpacity="0.92"
-        />
+export function SeasonalTickerSeparator({ fallbackColor = '#D43B2C' }: { fallbackColor?: string }) {
+  const { active } = useSeasonal();
+  if (active && active.event.event_key === 'christmas') {
+    return (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 16 16"
+        className="inline-block w-3 h-3 shrink-0"
+      >
+        <g stroke="#C9A227" strokeWidth="1.35" strokeLinecap="round">
+          <line x1="8" y1="1.5" x2="8" y2="14.5" />
+          <line x1="2.4" y1="4.75" x2="13.6" y2="11.25" />
+          <line x1="13.6" y1="4.75" x2="2.4" y2="11.25" />
+          <line x1="6.4" y1="3.4" x2="8" y2="4.8" />
+          <line x1="9.6" y1="3.4" x2="8" y2="4.8" />
+          <line x1="6.4" y1="12.6" x2="8" y2="11.2" />
+          <line x1="9.6" y1="12.6" x2="8" y2="11.2" />
+        </g>
       </svg>
-    </div>
-  );
+    );
+  }
+  return <span style={{ color: fallbackColor }}>■</span>;
 }
 
 export function SeasonalAdminPreviewBanner() {

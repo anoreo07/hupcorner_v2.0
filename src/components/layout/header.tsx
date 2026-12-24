@@ -34,6 +34,7 @@ import { SeasonalLogo } from '@/components/seasonal/seasonal-logo';
 import {
   SeasonalHeaderGarland,
   SeasonalTickerSnowCap,
+  SeasonalTickerSeparator,
   SeasonalAdminPreviewBanner,
 } from '@/components/seasonal/seasonal-header-garland';
 import { useSeasonal } from '@/components/seasonal/seasonal-context';
@@ -616,7 +617,7 @@ export function Header({ onMenuToggle }: HeaderProps) {
             return doubled.map((text, idx) => (
               <span key={`${idx}-${text}`} className="inline-flex items-center gap-8">
                 <span>{text}</span>
-                <span style={{ color: dotColor }}>■</span>
+                <SeasonalTickerSeparator fallbackColor={dotColor} />
               </span>
             ));
           })()}

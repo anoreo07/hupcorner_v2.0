@@ -96,7 +96,7 @@ export default function HomePageClient({
             </div>
 
             {/* Right: Vietnam clock */}
-            <div className="card p-8 self-start overflow-hidden">
+            <div className="card p-8 self-start relative">
               <SeasonalClockTopBorder />
               <div className="flex items-center gap-2 mb-1">
                 <span className="w-2 h-2 rounded-full bg-red inline-block" />

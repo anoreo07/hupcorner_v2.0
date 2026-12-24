@@ -72,7 +72,7 @@ INSERT INTO public.seasonal_events (
   '["GIÁNG SINH AN LÀNH CÙNG CỘNG ĐỒNG SINH VIÊN HUP","CHÚC BẠN ÔN THI THẬT TỐT VÀ ĐẠT ĐIỂM CAO","KHO TÀNG TRI THỨC HỌC THUẬT DÀNH CHO SINH VIÊN HUP","MERRY CHRISTMAS • ẤM ÁP MÙA LỄ HỘI DƯỢC KHOA"]'::jsonb,
   'Giáng Sinh an lành! Chúc bạn ôn thi thật tốt và có một mùa lễ hội ấm áp.',
   '#B83020',
-  '{"logoAccessory":true,"particles":true,"particleDensity":50,"particleSpeed":1,"particleSize":1,"headerGarland":true,"tickerSnow":true,"tickerOverride":true,"footerDecor":true,"clockDecor":true,"screenFrost":false,"luckyEnvelope":false,"confettiOnceDaily":false,"countdownToNewYear":false}'::jsonb
+  '{"logoAccessory":true,"particles":true,"particleDensity":40,"particleSpeed":1,"particleSize":1,"headerGarland":true,"tickerSnow":false,"tickerOverride":true,"footerDecor":true,"clockDecor":true,"screenFrost":false,"luckyEnvelope":false,"confettiOnceDaily":false,"countdownToNewYear":false}'::jsonb
 ),
 (
   'new_year',
