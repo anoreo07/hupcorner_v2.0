@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { DocumentWithMajor, Major, TopUploader } from '@/types/database';
 import { DocumentCard } from '@/components/editorial/document-card';
 import { resolveAvatarSrc } from '@/components/ui/avatar-preview-modal';
+import { SeasonalClockTopBorder, SeasonalClockGreeting } from '@/components/seasonal/seasonal-clock-decor';
 import Link from 'next/link';
 import { ArrowRight, FileText, Trophy, Award, Bell, Clock, X } from 'lucide-react';
 
@@ -95,13 +96,15 @@ export default function HomePageClient({
             </div>
 
             {/* Right: Vietnam clock */}
-            <div className="card p-8 self-start">
+            <div className="card p-8 self-start overflow-hidden">
+              <SeasonalClockTopBorder />
               <div className="flex items-center gap-2 mb-1">
                 <span className="w-2 h-2 rounded-full bg-red inline-block" />
                 <span className="label-red">ĐỒNG HỒ &bull; GIỜ VIỆT NAM</span>
               </div>
               <h3 className="font-serif text-heading-3 font-bold text-ink mb-6">Giờ Hà Nội</h3>
               <VietnamClock />
+              <SeasonalClockGreeting />
             </div>
           </div>
         </div>

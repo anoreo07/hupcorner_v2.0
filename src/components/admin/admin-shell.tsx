@@ -14,6 +14,7 @@ import {
   ClipboardList,
   Megaphone,
   MessageSquareText,
+  CalendarHeart,
   ExternalLink,
   LogOut,
   Menu,
@@ -56,6 +57,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/subjects/upload', label: 'Tải lên môn học', icon: BookUp },
       { href: '/admin/exam-prep/upload', label: 'Đề cương ôn thi', icon: ClipboardList },
       { href: '/admin/notifications', label: 'Quản lý thông báo', icon: Megaphone },
+      { href: '/admin/events', label: 'Mùa sự kiện', icon: CalendarHeart },
     ],
   },
   {

@@ -31,6 +31,11 @@ import { isPharmacyOrAdmin } from '@/lib/auth-helpers';
 import { resolveAvatarSrc } from '@/components/ui/avatar-preview-modal';
 import { AnimatedLogo } from './animated-logo';
 import { SeasonalLogo } from '@/components/seasonal/seasonal-logo';
+import {
+  SeasonalHeaderGarland,
+  SeasonalTickerSnowCap,
+  SeasonalAdminPreviewBanner,
+} from '@/components/seasonal/seasonal-header-garland';
 import { useSeasonal } from '@/components/seasonal/seasonal-context';
 import type { UserNotification, Notification as SystemNotification } from '@/types/database';
 import dayjs from 'dayjs';
@@ -217,6 +222,7 @@ export function Header({ onMenuToggle }: HeaderProps) {
 
   return (
     <header className="sticky top-0 z-50 border-b border-ink bg-paper">
+      <SeasonalAdminPreviewBanner />
       <div className="flex items-center justify-between h-16 md:h-20 px-4 md:px-8 lg:px-12">
         {/* Left: hamburger + logo */}
         <div className="flex items-center gap-4">
@@ -591,6 +597,7 @@ export function Header({ onMenuToggle }: HeaderProps) {
 
       {/* News ticker */}
       <div className="news-ticker border-t border-ink/10 relative">
+        <SeasonalTickerSnowCap />
         <div className="news-ticker-inner">
           {(() => {
             const defaultItems = [
@@ -615,6 +622,8 @@ export function Header({ onMenuToggle }: HeaderProps) {
           })()}
         </div>
       </div>
+      {/* Seasonal garland below header/ticker */}
+      <SeasonalHeaderGarland />
       {/* Edge-to-edge bottom progress line while background uploading */}
       {bgUpload.active && bgUpload.minimized && bgUpload.status === 'uploading' && (
         <div className="w-full h-[3px] bg-ink/10 overflow-hidden">

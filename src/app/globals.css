@@ -184,6 +184,13 @@
     0% { transform: translateX(0); }
     100% { transform: translateX(-50%); }
   }
+  @keyframes seasonal-twinkle {
+    0%, 100% { opacity: 1; filter: brightness(1.08); }
+    50% { opacity: 0.45; filter: brightness(0.75); }
+  }
+  .seasonal-twinkle {
+    animation: seasonal-twinkle 2.8s ease-in-out infinite;
+  }
   @media (prefers-reduced-motion: reduce) {
     .news-ticker-inner {
       animation: none !important;

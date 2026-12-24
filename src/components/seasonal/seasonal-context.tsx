@@ -4,23 +4,19 @@ import React, { createContext, useContext, useEffect, useState, useMemo, useCall
 import { usePathname } from 'next/navigation';
 import { DEFAULT_SEASONAL_EVENTS } from '@/lib/seasonal/presets';
 import { resolveActiveEvent } from '@/lib/seasonal/resolver';
-import type { ResolvedSeasonalEvent } from '@/lib/seasonal/types';
+import type { ResolvedSeasonalEvent, SeasonalEventKey } from '@/lib/seasonal/types';
 
-const EFFECTS_DISABLED_STORAGE_KEY = 'hup_corner_seasonal_disabled';
+export const EFFECTS_DISABLED_STORAGE_KEY = 'hup_corner_seasonal_disabled';
+export const ADMIN_PREVIEW_STORAGE_KEY = 'hup_admin_seasonal_preview';
 
 interface SeasonalContextValue {
-  /** Active resolved event for the current route (null on /admin or /documents viewer) */
   active: ResolvedSeasonalEvent | null;
-  /** Raw active event regardless of user's effectsDisabled toggle */
   rawActive: ResolvedSeasonalEvent | null;
-  /** True when route allows decorations (not /admin/* and not /documents/*) */
   isDecorAllowedRoute: boolean;
-  /** True when user clicked "Tắt hiệu ứng" */
   effectsDisabled: boolean;
-  /** True when OS prefers-reduced-motion is active */
   reducedMotion: boolean;
-  /** True when animated effects (canvas/blinking/etc.) should run */
   shouldAnimate: boolean;
+  isPreview: boolean;
   toggleEffectsDisabled: () => void;
   exitPreview: () => void;
 }
@@ -32,6 +28,7 @@ const SeasonalContext = createContext<SeasonalContextValue>({
   effectsDisabled: false,
   reducedMotion: false,
   shouldAnimate: false,
+  isPreview: false,
   toggleEffectsDisabled: () => {},
   exitPreview: () => {},
 });
@@ -42,7 +39,6 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
   const [effectsDisabled, setEffectsDisabled] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
 
-  // Exclude /admin/* and document viewer (/documents/[id], not affecting others)
   const isDecorAllowedRoute = useMemo(() => {
     if (!pathname) return true;
     if (pathname.startsWith('/admin')) return false;
@@ -67,11 +63,59 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Phase 1a: resolve active event directly from code presets by Vietnam date (01/12-27/12 = Christmas)
-  useEffect(() => {
-    const resolved = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, new Date());
-    setRawActive(resolved);
+  const loadSeasonal = useCallback(async () => {
+    // 1. Check if Admin requested a private preview (validated strictly via /api/admin/events/preview)
+    let previewKey: SeasonalEventKey | null = null;
+    try {
+      const stored = sessionStorage.getItem(ADMIN_PREVIEW_STORAGE_KEY);
+      if (stored) previewKey = stored as SeasonalEventKey;
+    } catch {
+      // ignore
+    }
+
+    if (previewKey) {
+      try {
+        const previewRes = await fetch(
+          `/api/admin/events/preview?event=${encodeURIComponent(previewKey)}`,
+          { cache: 'no-store' }
+        );
+        if (previewRes.ok) {
+          const previewJson = await previewRes.json();
+          if (previewJson?.active) {
+            setRawActive(previewJson.active);
+            return;
+          }
+        } else {
+          // Non-admin or invalid preview key -> clear stale sessionStorage
+          try {
+            sessionStorage.removeItem(ADMIN_PREVIEW_STORAGE_KEY);
+          } catch {}
+        }
+      } catch {
+        // fall through to normal public load
+      }
+    }
+
+    // 2. Fetch public active event from server; fallback to code presets if API fails
+    try {
+      const res = await fetch('/api/seasonal/active');
+      if (res.ok) {
+        const json = await res.json();
+        setRawActive(json?.active ?? null);
+        return;
+      }
+    } catch {
+      // fallback below
+    }
+
+    // Fallback: code preset by Vietnam date so web still works seamlessly if API/DB unavailable
+    const fallback = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, new Date());
+    setRawActive(fallback);
   }, []);
+
+  useEffect(() => {
+    loadSeasonal();
+  }, [loadSeasonal, pathname]);
 
   const toggleEffectsDisabled = useCallback(() => {
     setEffectsDisabled((prev) => {
@@ -86,11 +130,15 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const exitPreview = useCallback(() => {
-    // Wired in Phase 1b for Admin preview
-  }, []);
+    try {
+      sessionStorage.removeItem(ADMIN_PREVIEW_STORAGE_KEY);
+    } catch {}
+    loadSeasonal();
+  }, [loadSeasonal]);
 
   const active = isDecorAllowedRoute && !effectsDisabled ? rawActive : null;
   const shouldAnimate = Boolean(active && !reducedMotion && !effectsDisabled);
+  const isPreview = Boolean(rawActive?.isPreview);
 
   const value = useMemo(
     () => ({
@@ -100,6 +148,7 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
       effectsDisabled,
       reducedMotion,
       shouldAnimate,
+      isPreview,
       toggleEffectsDisabled,
       exitPreview,
     }),
@@ -110,6 +159,7 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
       effectsDisabled,
       reducedMotion,
       shouldAnimate,
+      isPreview,
       toggleEffectsDisabled,
       exitPreview,
     ]

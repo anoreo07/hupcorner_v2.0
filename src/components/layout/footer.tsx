@@ -1,8 +1,11 @@
+'use client';
+
 import Link from 'next/link';
+import { SeasonalFooterDecor } from '@/components/seasonal/seasonal-footer-decor';
 
 export function Footer() {
   return (
-    <footer className="border-t border-ink bg-paper-light">
+    <footer className="border-t border-ink bg-paper-light relative overflow-hidden">
       <div className="arionear-container py-16 md:py-20">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-12">
           <div className="md:col-span-2">
@@ -37,9 +40,12 @@ export function Footer() {
             <p className="font-mono text-meta uppercase tracking-[0.15em] text-ink-lighter">
               &copy; {new Date().getFullYear()} HUP Corner
             </p>
-            <p className="font-mono text-meta uppercase tracking-[0.15em] text-ink-lighter">
-              Xây dựng với tâm huyết học thuật
-            </p>
+            <div className="flex items-end gap-6">
+              <p className="font-mono text-meta uppercase tracking-[0.15em] text-ink-lighter">
+                Xây dựng với tâm huyết học thuật
+              </p>
+              <SeasonalFooterDecor />
+            </div>
           </div>
         </div>
       </div>
