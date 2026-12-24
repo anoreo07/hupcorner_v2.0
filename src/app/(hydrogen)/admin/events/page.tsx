@@ -25,6 +25,9 @@ import {
   PowerOff,
   Sliders,
   RefreshCw,
+  Play,
+  CalendarClock,
+  X,
 } from 'lucide-react';
 
 interface AdminEventRow extends SeasonalEventConfig {
@@ -125,6 +128,14 @@ export default function AdminSeasonalEventsPage() {
   const [savingGlobal, setSavingGlobal] = useState(false);
   const [savingEvent, setSavingEvent] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [forcingKey, setForcingKey] = useState<SeasonalEventKey | null>(null);
+
+  // Schedule modal state
+  const [scheduleTarget, setScheduleTarget] = useState<AdminEventRow | null>(null);
+  const [scheduleStartDate, setScheduleStartDate] = useState('');
+  const [scheduleEndDate, setScheduleEndDate] = useState('');
+  const [scheduleRepeatYearly, setScheduleRepeatYearly] = useState(false);
+  const [savingSchedule, setSavingSchedule] = useState(false);
 
   const loadEvents = useCallback(async () => {
     setLoading(true);
@@ -272,6 +283,124 @@ export default function AdminSeasonalEventsPage() {
     } catch {}
     window.open('/home', '_blank', 'noopener,noreferrer');
     toast.success('Đã mở tab xem trước riêng tư cho Admin (người dùng khác không thấy)');
+  };
+
+  const handleShowNow = async (ev: AdminEventRow) => {
+    const isAlreadyForced =
+      settings.global_mode === 'MANUAL' && settings.manual_event_key === ev.event_key;
+
+    setForcingKey(ev.event_key);
+    try {
+      const nextMode: SeasonalGlobalMode = isAlreadyForced ? 'AUTO' : 'MANUAL';
+      const res = await fetch('/api/admin/events', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: 'settings',
+          global_mode: nextMode,
+          manual_event_key: nextMode === 'MANUAL' ? ev.event_key : null,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Không thể cập nhật trạng thái hiển thị');
+      toast.success(
+        nextMode === 'MANUAL'
+          ? `Đã bật hiển thị ngay "${ev.name}" cho toàn bộ người dùng!`
+          : 'Đã chuyển về chế độ tự động hiển thị theo lịch'
+      );
+      await loadEvents();
+    } catch (err: any) {
+      toast.error(err?.message || 'Thao tác thất bại');
+    } finally {
+      setForcingKey(null);
+    }
+  };
+
+  const openScheduleModal = (ev: AdminEventRow) => {
+    setScheduleTarget(ev);
+    const fallbackYear = Number((vnToday || '').slice(0, 4)) || new Date().getFullYear();
+    const startIso =
+      ev.lunar_override_start ||
+      ev.resolved_window?.start ||
+      `${ev.start_year || fallbackYear}-${String(ev.start_month).padStart(2, '0')}-${String(ev.start_day).padStart(2, '0')}`;
+    const endIso =
+      ev.lunar_override_end ||
+      ev.resolved_window?.end ||
+      `${ev.end_year || fallbackYear}-${String(ev.end_month).padStart(2, '0')}-${String(ev.end_day).padStart(2, '0')}`;
+    setScheduleStartDate(startIso);
+    setScheduleEndDate(endIso);
+    setScheduleRepeatYearly(ev.repeat_yearly);
+  };
+
+  const handleSaveSchedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!scheduleTarget) return;
+    if (!scheduleStartDate || !scheduleEndDate) {
+      toast.error('Vui lòng chọn đủ ngày bắt đầu và ngày kết thúc');
+      return;
+    }
+    if (scheduleEndDate < scheduleStartDate) {
+      toast.error('Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu');
+      return;
+    }
+
+    const [sy, sm, sd] = scheduleStartDate.split('-').map(Number);
+    const [ey, em, ed] = scheduleEndDate.split('-').map(Number);
+
+    setSavingSchedule(true);
+    try {
+      const eventPayload: SeasonalEventConfig =
+        scheduleTarget.calendar_type === 'LUNAR'
+          ? {
+              ...scheduleTarget,
+              enabled: true,
+              repeat_yearly: scheduleRepeatYearly,
+              lunar_override_start: scheduleStartDate,
+              lunar_override_end: scheduleEndDate,
+            }
+          : {
+              ...scheduleTarget,
+              enabled: true,
+              repeat_yearly: scheduleRepeatYearly,
+              start_day: sd,
+              start_month: sm,
+              start_year: scheduleRepeatYearly ? null : sy,
+              end_day: ed,
+              end_month: em,
+              end_year: scheduleRepeatYearly ? null : ey,
+              lunar_override_start: null,
+              lunar_override_end: null,
+            };
+
+      const saveRes = await fetch('/api/admin/events', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(eventPayload),
+      });
+      const saveJson = await saveRes.json().catch(() => ({}));
+      if (!saveRes.ok) throw new Error(saveJson.error || 'Không thể lưu lịch sự kiện');
+
+      // Switch global mode back to AUTO if it was MANUAL or OFF so scheduled dates take effect automatically
+      if (settings.global_mode !== 'AUTO') {
+        await fetch('/api/admin/events', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            kind: 'settings',
+            global_mode: 'AUTO',
+            manual_event_key: null,
+          }),
+        });
+      }
+
+      toast.success(`Đã lên lịch "${scheduleTarget.name}" (${scheduleStartDate} → ${scheduleEndDate}) theo chế độ tự động!`);
+      setScheduleTarget(null);
+      await loadEvents();
+    } catch (err: any) {
+      toast.error(err?.message || 'Lên lịch thất bại');
+    } finally {
+      setSavingSchedule(false);
+    }
   };
 
   const updateDecor = <K extends keyof SeasonalDecorConfig>(key: K, val: SeasonalDecorConfig[K]) => {
@@ -528,14 +657,54 @@ export default function AdminSeasonalEventsPage() {
                       </p>
                     )}
 
-                    <div className="mt-3 pt-2.5 border-t border-ink/10 flex items-center justify-end">
+                    <div className="mt-3 pt-2.5 border-t border-ink/10 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={forcingKey === ev.event_key}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleShowNow(ev);
+                          }}
+                          className={`inline-flex items-center gap-1 px-2 py-1 border font-mono text-[10px] uppercase tracking-wider transition-colors ${
+                            settings.global_mode === 'MANUAL' && settings.manual_event_key === ev.event_key
+                              ? 'bg-green-700 text-paper border-green-700 hover:bg-ink hover:border-ink'
+                              : 'bg-red text-paper border-ink hover:bg-ink'
+                          }`}
+                          title={
+                            settings.global_mode === 'MANUAL' && settings.manual_event_key === ev.event_key
+                              ? 'Nhấn để quay về tự động theo lịch'
+                              : 'Hiển thị ngay sự kiện này cho toàn bộ người dùng'
+                          }
+                        >
+                          {forcingKey === ev.event_key ? (
+                            <Loader2 size={10} className="animate-spin" />
+                          ) : (
+                            <Play size={10} className="fill-current" />
+                          )}
+                          {settings.global_mode === 'MANUAL' && settings.manual_event_key === ev.event_key
+                            ? 'Đang bật ngay'
+                            : 'Hiển thị ngay'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openScheduleModal(ev);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 border border-ink/30 bg-paper font-mono text-[10px] uppercase tracking-wider text-ink hover:border-ink hover:bg-ink hover:text-paper transition-colors"
+                          title="Lên lịch ngày hiển thị sự kiện"
+                        >
+                          <CalendarClock size={11} /> Lên lịch
+                        </button>
+                      </div>
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           handlePreviewEvent(ev.event_key);
                         }}
-                        className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-ink hover:text-red transition-colors"
+                        className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-ink-lighter hover:text-red transition-colors"
                       >
                         <Eye size={12} /> Xem trước
                       </button>
@@ -564,8 +733,34 @@ export default function AdminSeasonalEventsPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => handlePreviewEvent(draft.event_key)}
+                      disabled={forcingKey === selectedEvent.event_key}
+                      onClick={() => handleShowNow(selectedEvent)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 border font-mono text-[11px] uppercase tracking-wider transition-colors ${
+                        settings.global_mode === 'MANUAL' && settings.manual_event_key === selectedEvent.event_key
+                          ? 'bg-green-700 text-paper border-green-700 hover:bg-ink hover:border-ink'
+                          : 'bg-red text-paper border-ink hover:bg-ink'
+                      }`}
+                    >
+                      {forcingKey === selectedEvent.event_key ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <Play size={13} className="fill-current" />
+                      )}
+                      {settings.global_mode === 'MANUAL' && settings.manual_event_key === selectedEvent.event_key
+                        ? 'Đang bật ngay (Về theo lịch)'
+                        : 'Hiển thị ngay'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openScheduleModal(selectedEvent)}
                       className="inline-flex items-center gap-1.5 px-3 py-2 border border-ink bg-paper font-mono text-[11px] uppercase tracking-wider text-ink hover:bg-ink hover:text-paper transition-colors"
+                    >
+                      <CalendarClock size={13} /> Lên lịch
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handlePreviewEvent(draft.event_key)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 border border-ink/40 bg-paper font-mono text-[11px] uppercase tracking-wider text-ink hover:border-ink hover:bg-ink hover:text-paper transition-colors"
                     >
                       <Eye size={13} /> Xem trước
                     </button>
@@ -941,6 +1136,121 @@ export default function AdminSeasonalEventsPage() {
               </form>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Quick Schedule Modal */}
+      {scheduleTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-ink/55 flex items-center justify-center p-4"
+          onClick={() => !savingSchedule && setScheduleTarget(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Lên lịch sự kiện"
+        >
+          <form
+            onSubmit={handleSaveSchedule}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg border-2 border-ink bg-paper shadow-[8px_8px_0px_0px_#111] overflow-hidden"
+          >
+            <div className="px-6 py-4 border-b-2 border-ink bg-paper-light flex items-center justify-between">
+              <div>
+                <p className="label-red mb-0.5">LÊN LỊCH HIỂN THỊ TỰ ĐỘNG</p>
+                <h3 className="font-serif text-xl font-bold text-ink">{scheduleTarget.name}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setScheduleTarget(null)}
+                disabled={savingSchedule}
+                className="p-1 text-ink-lighter hover:text-ink"
+                aria-label="Đóng"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5">
+              <p className="font-sans text-body-sm text-ink-light leading-relaxed">
+                Chọn khoảng ngày dương lịch muốn hiển thị sự kiện (theo giờ Việt Nam GMT+7). Khi lưu, hệ thống sẽ tự chuyển về chế độ <strong>Tự động theo lịch</strong>; nếu không lên lịch riêng, sự kiện sẽ luôn chạy đúng theo lịch mặc định hằng năm.
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="font-mono text-meta uppercase tracking-widest text-ink-lighter">
+                    Ngày bắt đầu *
+                  </label>
+                  <input
+                    type="date"
+                    value={scheduleStartDate}
+                    onChange={(e) => setScheduleStartDate(e.target.value)}
+                    className="input-field bg-paper-light"
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="font-mono text-meta uppercase tracking-widest text-ink-lighter">
+                    Ngày kết thúc *
+                  </label>
+                  <input
+                    type="date"
+                    value={scheduleEndDate}
+                    min={scheduleStartDate || undefined}
+                    onChange={(e) => setScheduleEndDate(e.target.value)}
+                    className="input-field bg-paper-light"
+                    required
+                  />
+                </div>
+              </div>
+
+              {scheduleTarget.calendar_type === 'SOLAR' && (
+                <label className="flex items-center justify-between border border-ink/25 bg-paper-light px-4 py-3 cursor-pointer">
+                  <div>
+                    <span className="font-sans text-sm font-medium text-ink block">
+                      Lặp lại hằng năm theo ngày/tháng này
+                    </span>
+                    <span className="font-sans text-xs text-ink-lighter">
+                      Tắt nếu chỉ muốn lên lịch chạy duy nhất trong năm đã chọn
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={scheduleRepeatYearly}
+                    onChange={(e) => setScheduleRepeatYearly(e.target.checked)}
+                    className="w-4 h-4 accent-[#D43B2C]"
+                  />
+                </label>
+              )}
+
+              {scheduleTarget.calendar_type === 'LUNAR' && (
+                <p className="font-mono text-[11px] text-ink-lighter border border-ink/20 bg-paper-light p-3">
+                  Sự kiện âm lịch: ngày bạn chọn sẽ ghi đè lịch dương cho đợt này. Bạn có thể bấm &ldquo;Khôi phục mặc định&rdquo; bất cứ lúc nào để quay lại tự động tính âm lịch hằng năm.
+                </p>
+              )}
+
+              <div className="flex items-center justify-end gap-3 pt-2 border-t border-ink/15">
+                <button
+                  type="button"
+                  onClick={() => setScheduleTarget(null)}
+                  disabled={savingSchedule}
+                  className="btn-outline text-xs py-2.5 px-5"
+                >
+                  Huỷ
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingSchedule}
+                  className="btn-primary text-xs py-2.5 px-5 disabled:opacity-50"
+                >
+                  {savingSchedule ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <CalendarClock size={14} />
+                  )}
+                  Lưu lịch & chạy tự động
+                </button>
+              </div>
+            </div>
+          </form>
         </div>
       )}
     </AdminShell>
