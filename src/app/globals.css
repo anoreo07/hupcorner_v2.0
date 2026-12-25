@@ -173,6 +173,37 @@
     @apply text-body text-ink leading-relaxed;
   }
 
+  .course-review-prose h2 {
+    @apply font-serif font-bold text-lg text-ink mt-4 mb-2;
+  }
+  .course-review-prose h3 {
+    @apply font-serif font-bold text-base text-ink mt-3.5 mb-1.5;
+  }
+  .course-review-prose p {
+    @apply my-2 leading-relaxed;
+  }
+  .course-review-prose p:first-child,
+  .course-review-prose h2:first-child,
+  .course-review-prose h3:first-child {
+    @apply mt-0;
+  }
+  .course-review-prose ul {
+    @apply list-disc pl-5 my-2 space-y-1;
+  }
+  .course-review-prose ol {
+    @apply list-decimal pl-5 my-2 space-y-1;
+  }
+  .course-review-prose blockquote {
+    @apply border-l-2 border-red pl-3.5 my-2.5 italic text-ink-light;
+  }
+  .course-review-prose strong,
+  .course-review-prose b {
+    @apply font-semibold text-ink;
+  }
+  .course-review-prose u {
+    @apply underline underline-offset-2;
+  }
+
   .news-ticker {
     @apply bg-black text-paper overflow-hidden;
   }

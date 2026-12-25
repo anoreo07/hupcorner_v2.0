@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "rm -rf .test-dist && tsc --module commonjs --target ES2020 --moduleResolution node --outDir .test-dist --esModuleInterop --skipLibCheck src/lib/seasonal/types.ts src/lib/seasonal/lunar.ts src/lib/seasonal/presets.ts src/lib/seasonal/resolver.ts src/lib/document-format.ts tests/seasonal.test.ts tests/documents.test.ts && node --test .test-dist/tests/*.test.js && rm -rf .test-dist"
+    "test": "rm -rf .test-dist && tsc --module commonjs --target ES2020 --moduleResolution node --outDir .test-dist --esModuleInterop --skipLibCheck src/lib/seasonal/types.ts src/lib/seasonal/lunar.ts src/lib/seasonal/presets.ts src/lib/seasonal/resolver.ts src/lib/document-format.ts src/lib/rich-text.ts tests/seasonal.test.ts tests/documents.test.ts tests/course-reviews.test.ts && node --test .test-dist/tests/*.test.js && rm -rf .test-dist"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.4",

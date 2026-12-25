@@ -239,3 +239,24 @@ export interface VideoLecture {
   created_at: string;
   updated_at: string;
 }
+
+export type CourseReviewSemester = 'HK1' | 'HK2' | 'HK_HE';
+
+export interface CourseReviewPublic {
+  id: string;
+  subject_id: string;
+  semester: CourseReviewSemester;
+  academic_year: string;
+  content_html: string;
+  is_anonymous: boolean;
+  display_name: string;
+  author_username: string | null;
+  author_avatar: string | null;
+  author_role: string | null;
+  author_user_id: string | null;
+  can_edit: boolean;
+  can_delete: boolean;
+  report_count: number;
+  created_at: string;
+  updated_at: string;
+}
