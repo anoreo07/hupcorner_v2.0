@@ -42,46 +42,33 @@ function estimateActorSize(spec: SceneActor): { width: number; height: number } 
   };
 }
 
-function PropItem({
+function PropGraphic({
   prop,
   shouldAnimate,
 }: {
   prop: SceneProp;
   shouldAnimate: boolean;
 }) {
-  const anchorClass =
-    prop.anchor === 'left'
-      ? 'left-2'
-      : prop.anchor === 'right'
-      ? 'right-2'
-      : 'left-1/2 -translate-x-1/2';
-
   if (prop.flagpole) {
+    const flagH = prop.flagHeight ?? 20;
+    const poleH = Math.max(44, flagH + 22);
     return (
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none select-none absolute bottom-0 ${anchorClass} flex items-end z-20`}
-      >
-        <div className="relative flex items-start">
-          {/* Crisp flagpole */}
-          <div className="w-[2px] h-[44px] bg-[#222222] relative shrink-0">
-            <span className="block w-[4px] h-[4px] bg-[#C9A227] -ml-[1px] -mt-[2px]" />
-          </div>
-          {/* Dignified 3:2 national flag mounted flush to pole top */}
-          <div className="mt-[2px] -ml-[1px] shadow-[0_1px_2px_rgba(0,0,0,0.18)]">
-            <PixelSprite name={prop.sprite} vectorHeight={20} />
-          </div>
+      <div className="relative flex items-start">
+        <div
+          className="w-[2px] bg-[#222222] relative shrink-0"
+          style={{ height: `${poleH}px` }}
+        >
+          <span className="block w-[4px] h-[4px] bg-[#C9A227] -ml-[1px] -mt-[2px]" />
+        </div>
+        <div className="mt-[2px] -ml-[1px] shadow-[0_1px_2px_rgba(0,0,0,0.18)]">
+          <PixelSprite name={prop.sprite} vectorHeight={flagH} />
         </div>
       </div>
     );
   }
 
   return (
-    <div
-      aria-hidden="true"
-      className={`pointer-events-none select-none absolute bottom-0 ${anchorClass} flex flex-col items-center z-10`}
-    >
-      {/* Pixel steam above hot drink */}
+    <div className="flex flex-col items-center">
       {prop.pixelSteam && shouldAnimate && (
         <div className="flex items-end gap-[3px] mb-[2px]" aria-hidden="true">
           <span className="w-[3px] h-[3px] bg-[#8FA9C4]/70 seasonal-pixel-steam" />
@@ -96,13 +83,12 @@ function PropItem({
         </div>
       )}
 
-      {/* Optional soft aura for full moon on Rằm tháng 8 */}
       <div
         className="relative"
         style={
           prop.glow
             ? {
-                filter: 'drop-shadow(0 0 8px rgba(250, 204, 21, 0.85))',
+                filter: 'drop-shadow(0 0 8px rgba(250, 204, 21, 0.9))',
               }
             : undefined
         }
@@ -198,6 +184,8 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
   const nodeMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const flipMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const stageElRef = useRef<HTMLDivElement | null>(null);
+  const leftGroundRef = useRef<HTMLDivElement | null>(null);
+  const rightGroundRef = useRef<HTMLDivElement | null>(null);
 
   // Key identifying current actor set & stage dimensions
   const actorSignature = `${active?.event.event_key || ''}|${actorSpecs.map((a) => a.id).join(',')}|${bounds.width}|${bounds.height}|${shouldAnimate}`;
@@ -212,31 +200,52 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
     const stageW = bounds.width;
     const stageH = Math.max(56, bounds.height);
 
+    // Estimate clear lane margins from standing ground prop clusters (so walking actors never overlap props)
+    const leftProps = (scene?.props ?? []).filter((p) => (p.placement ?? 'ground') === 'ground' && p.anchor === 'left' && !(bounds.isMobile && p.hideOnMobile));
+    const rightProps = (scene?.props ?? []).filter((p) => (p.placement ?? 'ground') === 'ground' && p.anchor === 'right' && !(bounds.isMobile && p.hideOnMobile));
+    const leftClusterW = Math.max(
+      leftGroundRef.current?.getBoundingClientRect().width ?? 0,
+      leftProps.reduce((sum, p) => sum + p.scale * 11 + 6, 0)
+    );
+    const rightClusterW = Math.max(
+      rightGroundRef.current?.getBoundingClientRect().width ?? 0,
+      rightProps.reduce((sum, p) => sum + p.scale * 11 + 6, 0)
+    );
+
     const runtimes: ActorRuntime[] = actorSpecs.map(({ id, spec, index }) => {
       const { width, height } = estimateActorSize(spec);
       let minX = 6;
       let maxX = Math.max(minX + 4, stageW - width - 6);
 
+      if (spec.avoidGroundProps) {
+        const safeMin = leftClusterW > 0 ? Math.ceil(leftClusterW) + 16 : 8;
+        const safeMax = rightClusterW > 0 ? stageW - Math.ceil(rightClusterW) - width - 16 : stageW - width - 8;
+        if (safeMax > safeMin + 24) {
+          minX = safeMin;
+          maxX = safeMax;
+        }
+      }
+
       // Keep flying doves clear of solemn national flag pole zone
       if (spec.avoidFlagZone === 'left') {
-        minX = Math.min(Math.max(58, Math.round(stageW * 0.16)), maxX);
+        minX = Math.min(Math.max(76, Math.round(stageW * 0.18)), maxX);
       } else if (spec.avoidFlagZone === 'center' && stageW > 260) {
         const half = Math.floor(stageW / 2);
         if (index % 2 === 0) {
           minX = 8;
-          maxX = Math.max(minX + 10, half - 46 - width);
+          maxX = Math.max(minX + 10, half - 54 - width);
         } else {
-          minX = Math.min(half + 46, maxX);
+          minX = Math.min(half + 54, maxX);
           maxX = Math.max(minX + 10, stageW - width - 8);
         }
       }
 
       const span = Math.max(10, maxX - minX);
       const startX = minX + ((index + 0.5) / Math.max(1, actorSpecs.length)) * span;
-      const groundY = Math.max(0, stageH - height - 2);
+      const groundY = Math.max(0, stageH - height);
       const isAir = spec.motion === 'fly' || spec.motion === 'drift';
       const baseY = isAir
-        ? Math.max(6, Math.min(groundY - 12, 8 + (index % 3) * 8))
+        ? Math.max(4, Math.min(groundY - 12, 6 + (index % 3) * 8))
         : groundY;
 
       const baseSpeed = (spec.speed ?? 0.5) * (0.88 + (index % 3) * 0.12);
@@ -365,10 +374,15 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
     return null;
   }
 
-  // Filter props for mobile (max 1 prop on < 768px)
+  // Filter props for mobile (max 1 prop on < 768px) and separate by placement ('ground' vs 'sky') & anchor
   const visibleProps = bounds.isMobile
     ? scene.props.filter((p) => !p.hideOnMobile).slice(0, 1)
     : scene.props;
+
+  const groundLeft = visibleProps.filter((p) => (p.placement ?? 'ground') === 'ground' && p.anchor === 'left');
+  const groundCenter = visibleProps.filter((p) => (p.placement ?? 'ground') === 'ground' && p.anchor === 'center');
+  const groundRight = visibleProps.filter((p) => (p.placement ?? 'ground') === 'ground' && p.anchor === 'right');
+  const skyProps = visibleProps.filter((p) => p.placement === 'sky');
 
   const findRuntime = (id: string) => runtimeRef.current.find((r) => r.id === id);
 
@@ -438,14 +452,58 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
         width: `${bounds.width}px`,
       }}
     >
-      {/* Static Standing Props (kept visible even when "Tắt hiệu ứng" or reduced-motion is active) */}
-      {visibleProps.map((prop, idx) => (
-        <PropItem
-          key={`${prop.sprite}-${prop.anchor}-${idx}`}
-          prop={prop}
-          shouldAnimate={shouldAnimate}
-        />
-      ))}
+      {/* Static Ground Props grouped cleanly by anchor, touching the exact bottom edge */}
+      {groundLeft.length > 0 && (
+        <div
+          ref={leftGroundRef}
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute bottom-0 left-2 flex items-end gap-[6px] z-10"
+        >
+          {groundLeft.map((prop, idx) => (
+            <PropGraphic key={`gl-${prop.sprite}-${idx}`} prop={prop} shouldAnimate={shouldAnimate} />
+          ))}
+        </div>
+      )}
+      {groundCenter.length > 0 && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute bottom-0 left-1/2 -translate-x-1/2 flex items-end gap-[6px] z-20"
+        >
+          {groundCenter.map((prop, idx) => (
+            <PropGraphic key={`gc-${prop.sprite}-${idx}`} prop={prop} shouldAnimate={shouldAnimate} />
+          ))}
+        </div>
+      )}
+      {groundRight.length > 0 && (
+        <div
+          ref={rightGroundRef}
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute bottom-0 right-2 flex items-end gap-[6px] z-10"
+        >
+          {groundRight.map((prop, idx) => (
+            <PropGraphic key={`gr-${prop.sprite}-${idx}`} prop={prop} shouldAnimate={shouldAnimate} />
+          ))}
+        </div>
+      )}
+
+      {/* Sky Props floating cleanly near top edge */}
+      {skyProps.map((prop, idx) => {
+        const anchorClass =
+          prop.anchor === 'left'
+            ? 'left-3'
+            : prop.anchor === 'right'
+            ? 'right-3'
+            : 'left-1/2 -translate-x-1/2';
+        return (
+          <div
+            key={`sky-${prop.sprite}-${idx}`}
+            aria-hidden="true"
+            className={`pointer-events-none select-none absolute top-1 ${anchorClass} z-10`}
+          >
+            <PropGraphic prop={prop} shouldAnimate={shouldAnimate} />
+          </div>
+        );
+      })}
 
       {/* Moving Actors (disabled when "Tắt hiệu ứng" or prefers-reduced-motion is active) */}
       {shouldAnimate &&

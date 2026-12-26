@@ -1,9 +1,10 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { DEFAULT_SEASONAL_EVENTS } from '@/lib/seasonal/presets';
-import { buildResolvedPayload, resolveActiveEvent } from '@/lib/seasonal/resolver';
+import { buildResolvedPayload, getPrimaryDisplayWindow, resolveActiveEvent } from '@/lib/seasonal/resolver';
+import { createClock, parsePreviewTimestamp } from '@/lib/seasonal/clock';
 import { SEASONAL_EVENT_KEYS } from '@/lib/seasonal/types';
 import type { ResolvedSeasonalEvent, SeasonalEventKey } from '@/lib/seasonal/types';
 
@@ -18,9 +19,14 @@ interface SeasonalContextValue {
   reducedMotion: boolean;
   shouldAnimate: boolean;
   isPreview: boolean;
+  /** Unified Vietnam-aware time source (ticks normally from preview time when previewing in dev) */
+  getNow: () => Date;
+  isSimulatedTime: boolean;
   toggleEffectsDisabled: () => void;
   exitPreview: () => void;
 }
+
+const defaultGetNow = () => new Date();
 
 const SeasonalContext = createContext<SeasonalContextValue>({
   active: null,
@@ -30,23 +36,21 @@ const SeasonalContext = createContext<SeasonalContextValue>({
   reducedMotion: false,
   shouldAnimate: false,
   isPreview: false,
+  getNow: defaultGetNow,
+  isSimulatedTime: false,
   toggleEffectsDisabled: () => {},
   exitPreview: () => {},
 });
-
-function parseDevPreviewDate(rawDate: string | null): Date {
-  if (rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
-    const parsed = new Date(`${rawDate}T12:00:00+07:00`);
-    if (!Number.isNaN(parsed.getTime())) return parsed;
-  }
-  return new Date();
-}
 
 export function SeasonalProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [rawActive, setRawActive] = useState<ResolvedSeasonalEvent | null>(null);
   const [effectsDisabled, setEffectsDisabled] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [isSimulatedTime, setIsSimulatedTime] = useState(false);
+  const clockRef = useRef(createClock(null));
+
+  const getNow = useCallback(() => clockRef.current.getNow(), []);
 
   const isDecorAllowedRoute = useMemo(() => {
     if (!pathname) return true;
@@ -73,20 +77,37 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loadSeasonal = useCallback(async () => {
-    // 0. Dev-only URL preview: ?event=<id>&date=YYYY-MM-DD (strictly disabled in production builds)
-    if (process.env.NODE_ENV === 'development' && typeof window !== 'undefined') {
+    const isDev = process.env.NODE_ENV === 'development';
+
+    // 0. Dev-only URL preview: ?event=<id>&date=YYYY-MM-DD&time=HH:MM:SS
+    // Strictly disabled in production so normal users always see real wall-clock time.
+    if (isDev && typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const devEvent = params.get('event');
       const devDate = params.get('date');
+      const devTime = params.get('time');
 
-      if (devEvent || devDate) {
-        const refDate = parseDevPreviewDate(devDate);
-        if (devEvent && (SEASONAL_EVENT_KEYS as readonly string[]).includes(devEvent)) {
-          const preset = DEFAULT_SEASONAL_EVENTS.find((e) => e.event_key === devEvent);
-          if (preset) {
-            setRawActive(buildResolvedPayload(preset, refDate, { isPreview: true }));
-            return;
-          }
+      if (devEvent || devDate || devTime) {
+        const matchedPreset =
+          devEvent && (SEASONAL_EVENT_KEYS as readonly string[]).includes(devEvent)
+            ? DEFAULT_SEASONAL_EVENTS.find((e) => e.event_key === devEvent) ?? null
+            : null;
+
+        let effectiveDateStr = devDate;
+        if (!effectiveDateStr && matchedPreset) {
+          const win = getPrimaryDisplayWindow(matchedPreset, new Date());
+          effectiveDateStr = win?.startIso ?? null;
+        }
+
+        const previewStartMs = parsePreviewTimestamp(effectiveDateStr, devTime, true);
+        const clock = createClock(previewStartMs);
+        clockRef.current = clock;
+        setIsSimulatedTime(clock.isSimulated);
+
+        const refDate = clock.getNow();
+        if (matchedPreset) {
+          setRawActive(buildResolvedPayload(matchedPreset, refDate, { isPreview: true }));
+          return;
         }
         if (devDate) {
           const resolved = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, refDate);
@@ -95,6 +116,10 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
         }
       }
     }
+
+    // Reset clock to real wall-clock time unless an Admin preview specifies an event date
+    clockRef.current = createClock(null);
+    setIsSimulatedTime(false);
 
     // 1. Check if Admin requested a private preview (validated strictly via /api/admin/events/preview)
     let previewKey: SeasonalEventKey | null = null;
@@ -118,7 +143,6 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
             return;
           }
         } else {
-          // Non-admin or invalid preview key -> clear stale sessionStorage
           try {
             sessionStorage.removeItem(ADMIN_PREVIEW_STORAGE_KEY);
           } catch {}
@@ -128,8 +152,7 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    // 2. Fetch public active event from server (works for all visitors, logged-in or logged-out);
-    // fallback to code presets if API fails
+    // 2. Fetch public active event from server; fallback to code presets if API fails
     try {
       const res = await fetch('/api/seasonal/active', { cache: 'no-store' });
       if (res.ok) {
@@ -141,8 +164,7 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
       // fallback below
     }
 
-    // Fallback: code preset by Vietnam date so web still works seamlessly if API/DB unavailable
-    const fallback = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, new Date());
+    const fallback = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, clockRef.current.getNow());
     setRawActive(fallback);
   }, []);
 
@@ -168,17 +190,18 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
     } catch {}
     if (process.env.NODE_ENV === 'development' && typeof window !== 'undefined') {
       const url = new URL(window.location.href);
-      if (url.searchParams.has('event') || url.searchParams.has('date')) {
+      if (url.searchParams.has('event') || url.searchParams.has('date') || url.searchParams.has('time')) {
         url.searchParams.delete('event');
         url.searchParams.delete('date');
+        url.searchParams.delete('time');
         window.history.replaceState({}, '', url.toString());
       }
     }
+    clockRef.current = createClock(null);
+    setIsSimulatedTime(false);
     loadSeasonal();
   }, [loadSeasonal]);
 
-  // Keep active event (and static props) visible even when "Tắt hiệu ứng" or reduced-motion is enabled.
-  // Motion, actors, falling particles, and fireworks are strictly gated by `shouldAnimate`.
   const active = isDecorAllowedRoute ? rawActive : null;
   const shouldAnimate = Boolean(active && !reducedMotion && !effectsDisabled);
   const isPreview = Boolean(rawActive?.isPreview);
@@ -192,6 +215,8 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
       reducedMotion,
       shouldAnimate,
       isPreview,
+      getNow,
+      isSimulatedTime,
       toggleEffectsDisabled,
       exitPreview,
     }),
@@ -203,6 +228,8 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
       reducedMotion,
       shouldAnimate,
       isPreview,
+      getNow,
+      isSimulatedTime,
       toggleEffectsDisabled,
       exitPreview,
     ]

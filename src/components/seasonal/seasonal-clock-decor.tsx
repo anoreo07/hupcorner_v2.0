@@ -1,41 +1,65 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSeasonal } from './seasonal-context';
 import { PixelSprite } from './pixel-sprite';
+import { getCountdownToNewYear, type CountdownState } from '@/lib/seasonal/clock';
 
-function NewYearCountdown({ targetYear }: { targetYear: number }) {
-  const [remaining, setRemaining] = useState<{ d: number; h: number; m: number; s: number } | null>(null);
+function NewYearCountdown({
+  targetYear,
+  getNow,
+}: {
+  targetYear: number;
+  getNow: () => Date;
+}) {
+  const [state, setState] = useState<CountdownState | null>(null);
+  const [justCelebrated, setJustCelebrated] = useState(false);
+  const wasCountingRef = useRef(false);
 
   useEffect(() => {
-    // Target is 00:00:00 Jan 1 of targetYear in Asia/Ho_Chi_Minh (GMT+7)
-    const targetMs = Date.UTC(targetYear, 0, 1, -7, 0, 0);
+    wasCountingRef.current = false;
+    setJustCelebrated(false);
 
     const update = () => {
-      const diff = targetMs - Date.now();
-      if (diff <= 0) {
-        setRemaining(null);
-        return;
+      const next = getCountdownToNewYear(getNow(), targetYear);
+      if (!next.expired) {
+        wasCountingRef.current = true;
+        setState(next);
+      } else {
+        setState(next);
+        if (wasCountingRef.current) {
+          wasCountingRef.current = false;
+          setJustCelebrated(true);
+          window.dispatchEvent(new CustomEvent('hup-new-year-midnight', { detail: { year: targetYear } }));
+        }
       }
-      const totalSec = Math.floor(diff / 1000);
-      const d = Math.floor(totalSec / 86400);
-      const h = Math.floor((totalSec % 86400) / 3600);
-      const m = Math.floor((totalSec % 3600) / 60);
-      const s = totalSec % 60;
-      setRemaining({ d, h, m, s });
     };
 
     update();
-    const id = setInterval(update, 1000);
+    const id = setInterval(update, 250);
     return () => clearInterval(id);
-  }, [targetYear]);
+  }, [targetYear, getNow]);
 
-  // Automatically hides once 00:00 Jan 1 passes (never renders negative values)
-  if (!remaining) return null;
+  if (!state) return null;
 
-  const hh = String(remaining.h).padStart(2, '0');
-  const mm = String(remaining.m).padStart(2, '0');
-  const ss = String(remaining.s).padStart(2, '0');
+  if (state.expired) {
+    if (!justCelebrated) return null;
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="mt-3 px-3 py-2.5 border-2 border-red bg-red/5 text-center"
+      >
+        <p className="font-serif font-bold text-base text-red">
+          Chúc mừng năm mới {targetYear}
+        </p>
+      </div>
+    );
+  }
+
+  const hh = String(state.hours).padStart(2, '0');
+  const mm = String(state.minutes).padStart(2, '0');
+  const ss = String(state.seconds).padStart(2, '0');
 
   return (
     <div className="mt-3 px-3 py-2 border border-ink/25 bg-paper-light text-center">
@@ -43,7 +67,7 @@ function NewYearCountdown({ targetYear }: { targetYear: number }) {
         Đếm ngược 00:00 ngày 1/1/{targetYear}
       </p>
       <p className="font-serif font-bold text-lg text-ink tracking-tight mt-0.5 tabular-nums">
-        {remaining.d > 0 ? `${remaining.d} ngày ` : ''}
+        {state.days > 0 ? `${state.days} ngày ` : ''}
         {hh}:{mm}:{ss}
       </p>
     </div>
@@ -99,7 +123,7 @@ export function SeasonalClockCornerSprite() {
 }
 
 export function SeasonalClockGreeting() {
-  const { active } = useSeasonal();
+  const { active, getNow } = useSeasonal();
   if (!active || !active.event.decor_config.clockDecor) return null;
 
   return (
@@ -118,7 +142,9 @@ export function SeasonalClockGreeting() {
           {active.resolvedGreeting}
         </p>
       )}
-      {active.showDec31Countdown && <NewYearCountdown targetYear={active.vnYear} />}
+      {active.showDec31Countdown && (
+        <NewYearCountdown targetYear={active.vnYear} getNow={getNow} />
+      )}
     </div>
   );
 }

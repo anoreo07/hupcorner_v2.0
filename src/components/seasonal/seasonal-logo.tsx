@@ -11,27 +11,28 @@ interface SeasonalLogoProps {
 
 function renderLogoAccent(accent: SceneLogoAccent): React.ReactNode {
   if (accent.kind === 'santa-hat') {
+    // Positioned in `em` matching AnimatedLogo's responsive font size so the brim only kisses
+    // the top-left edge of "H" and never covers the letter on either desktop or narrow mobile.
     return (
       <svg
         aria-hidden="true"
         viewBox="0 0 44 36"
-        className="pointer-events-none select-none absolute -top-[42%] -left-[6%] w-[24%] min-w-[26px] max-w-[36px] h-auto -rotate-[16deg] drop-shadow-[0_1px_1px_rgba(17,17,17,0.25)]"
+        className="topbar-logo-text pointer-events-none select-none absolute -top-[0.52em] -left-[0.30em] w-[0.92em] h-auto -rotate-[22deg] drop-shadow-[0_1px_1px_rgba(17,17,17,0.22)]"
       >
         <path
           d="M7 25 C10 10, 23 4, 35 12 C31 15, 29 19, 30 25 Z"
           fill="#D43B2C"
           stroke="#111111"
-          strokeWidth="1.6"
+          strokeWidth="1.8"
           strokeLinejoin="round"
         />
-        <rect x="4" y="23" width="28" height="7" rx="3.5" fill="#FFFFFF" stroke="#111111" strokeWidth="1.5" />
-        <circle cx="37" cy="14" r="4.5" fill="#FFFFFF" stroke="#111111" strokeWidth="1.5" />
+        <rect x="4" y="23" width="28" height="7" rx="3.5" fill="#FFFFFF" stroke="#111111" strokeWidth="1.6" />
+        <circle cx="37" cy="14" r="4.5" fill="#FFFFFF" stroke="#111111" strokeWidth="1.6" />
       </svg>
     );
   }
 
   if (accent.kind === 'beside-vector') {
-    // Dignified small vector emblem (e.g. 3:2 flag-vn) placed beside logo — hidden on <640px so it never collides with right buttons
     return (
       <span
         aria-hidden="true"
@@ -42,7 +43,6 @@ function renderLogoAccent(accent: SceneLogoAccent): React.ReactNode {
     );
   }
 
-  // beside-pixel: crisp x2 pixel sprite beside logo (hidden on <640px to prevent narrow-screen collision)
   return (
     <span
       aria-hidden="true"

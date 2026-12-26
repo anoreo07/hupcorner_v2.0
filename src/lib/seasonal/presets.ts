@@ -56,9 +56,9 @@ export const DEFAULT_SEASONAL_EVENTS: SeasonalEventConfig[] = [
     },
     scene: {
       props: [
-        { sprite: 'christmas-tree', anchor: 'left', scale: 3 },
-        { sprite: 'gift', anchor: 'center', scale: 2, hideOnMobile: true },
-        { sprite: 'snowman', anchor: 'right', scale: 3, hideOnMobile: true },
+        { sprite: 'christmas-tree', anchor: 'left', scale: 3, placement: 'ground' },
+        { sprite: 'gift', anchor: 'left', scale: 2, placement: 'ground', hideOnMobile: true },
+        { sprite: 'snowman', anchor: 'right', scale: 3, placement: 'ground', hideOnMobile: true },
       ],
       actors: [
         {
@@ -68,6 +68,7 @@ export const DEFAULT_SEASONAL_EVENTS: SeasonalEventConfig[] = [
           draggable: true,
           speed: 0.55,
           convoy: ['sled', 'santa'],
+          avoidGroundProps: true,
         },
       ],
       garland: ['bell'],
@@ -131,7 +132,7 @@ export const DEFAULT_SEASONAL_EVENTS: SeasonalEventConfig[] = [
       garlandStyle: 'sprites',
       falling: { kind: 'confetti-pixel', density: 36 },
       fireworks: {
-        colors: ['#D43B2C', '#C9A227', '#2563EB', '#2F6B4F', '#EC4899'],
+        colors: ['#d7261e', '#c77700', '#1d5fd1', '#7a2fb5'],
         dates: [
           { month: 12, day: 31 },
           { month: 1, day: 1 },
@@ -198,7 +199,7 @@ export const DEFAULT_SEASONAL_EVENTS: SeasonalEventConfig[] = [
       falling: {
         kind: 'blossoms',
         sprites: ['peach-blossom', 'apricot-blossom'],
-        density: 28,
+        density: 10,
       },
       cardCorner: 'peach-blossom',
       logoAccent: { sprite: 'apricot-blossom', kind: 'beside-pixel' },
@@ -258,7 +259,7 @@ export const DEFAULT_SEASONAL_EVENTS: SeasonalEventConfig[] = [
       garland: ['hibiscus'],
       garlandStyle: 'hibiscus-pennant',
       fireworks: {
-        colors: ['#DA251D', '#FFCD00', '#F59E0B'],
+        colors: ['#d7261e', '#d99a00'],
         dates: [{ month: 4, day: 30 }],
       },
       cardCorner: 'bouquet',
@@ -317,7 +318,7 @@ export const DEFAULT_SEASONAL_EVENTS: SeasonalEventConfig[] = [
       ],
       garlandStyle: 'pennant-vn',
       fireworks: {
-        colors: ['#DA251D', '#FFCD00', '#F59E0B'],
+        colors: ['#d7261e', '#d99a00'],
         dates: [{ month: 9, day: 2 }],
       },
       cardCorner: 'lotus',
@@ -375,7 +376,7 @@ export const DEFAULT_SEASONAL_EVENTS: SeasonalEventConfig[] = [
       ],
       garland: ['lantern', 'star-lantern'],
       garlandStyle: 'sprites',
-      falling: { kind: 'sprite-sparse', sprites: ['sparkles'], density: 14, opacity: 0.72 },
+      falling: { kind: 'sprite-sparse', sprites: ['sparkles'], density: 10, opacity: 0.78 },
       cardCorner: 'star-lantern',
       logoAccent: { sprite: 'full-moon', kind: 'beside-pixel' },
       clockSnow: false,
@@ -488,7 +489,7 @@ export const DEFAULT_SEASONAL_EVENTS: SeasonalEventConfig[] = [
       ],
       garland: ['daisy'],
       garlandStyle: 'sprites',
-      falling: { kind: 'sprite-sparse', sprites: ['snowflake'], density: 12, opacity: 0.42 },
+      falling: { kind: 'sprite-sparse', sprites: ['snowflake'], density: 10, opacity: 0.48 },
       cardCorner: 'scarf',
       logoAccent: { sprite: 'scarf', kind: 'beside-pixel' },
       clockSnow: true,

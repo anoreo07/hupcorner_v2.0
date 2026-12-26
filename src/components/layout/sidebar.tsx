@@ -5,7 +5,8 @@ import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { cn } from '@/lib/utils';
 import { isPharmacyOrAdmin } from '@/lib/auth-helpers';
-import { Home, BookOpen, GraduationCap, FileText, Video, MessageCircle, Star, X } from 'lucide-react';
+import { Home, BookOpen, GraduationCap, FileText, Video, MessageCircle, Star, X, Sparkles } from 'lucide-react';
+import { useSeasonal } from '@/components/seasonal/seasonal-context';
 import toast from 'react-hot-toast';
 
 interface SidebarProps {
@@ -26,6 +27,7 @@ const sidebarItems = [
 export function Sidebar({ open, onClose }: SidebarProps) {
   const pathname = usePathname();
   const { data: session } = useSession();
+  const { rawActive: seasonalRawActive, effectsDisabled, toggleEffectsDisabled } = useSeasonal();
   const user = session?.user as any;
 
   const isActive = (href: string) => {
@@ -84,6 +86,31 @@ export function Sidebar({ open, onClose }: SidebarProps) {
               </Link>
             );
           })}
+          {/* Mobile (<768px) seasonal effects toggle inside menu drawer */}
+          {seasonalRawActive && (
+            <div className="md:hidden mt-3 mx-4 pt-3 border-t border-ink/20">
+              <button
+                type="button"
+                onClick={toggleEffectsDisabled}
+                aria-pressed={!effectsDisabled}
+                className="w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2.5 border border-ink bg-paper-light text-left hover:bg-paper transition-colors"
+              >
+                <span className="inline-flex items-center gap-2 font-sans text-body-sm font-medium text-ink">
+                  <Sparkles size={16} className={effectsDisabled ? 'text-ink-lighter opacity-50' : 'text-red'} />
+                  <span>{effectsDisabled ? 'Bật hiệu ứng' : 'Tắt hiệu ứng'}</span>
+                </span>
+                <span
+                  className={`font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 border shrink-0 ${
+                    effectsDisabled
+                      ? 'border-ink/30 text-ink-lighter bg-paper'
+                      : 'border-red text-red bg-red/5'
+                  }`}
+                >
+                  {effectsDisabled ? 'Đang tắt' : 'Đang bật'}
+                </span>
+              </button>
+            </div>
+          )}
         </nav>
       </aside>
     </>

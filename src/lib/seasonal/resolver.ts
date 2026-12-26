@@ -7,6 +7,7 @@ import {
   VIETNAM_TZ_OFFSET,
 } from './lunar';
 import { getVietnameseZodiacKey, getZodiacSpriteName } from './sprites';
+import { getNewYearDisplayYear } from './clock';
 import type {
   EventScene,
   ResolvedSeasonalEvent,
@@ -251,8 +252,9 @@ export function buildResolvedPayload(
   const window = findMatchingWindow(event, now) ?? getPrimaryDisplayWindow(event, now);
   const displayYear =
     options?.displayYearOverride ??
-    window?.displayYear ??
-    (event.event_key === 'new_year' && vn.month === 12 ? vn.year + 1 : vn.year);
+    (event.event_key === 'new_year'
+      ? getNewYearDisplayYear(vn.year, vn.month)
+      : window?.displayYear ?? vn.year);
 
   // Determine zodiac lunar year: from 23 tháng Chạp (lunar 12/23+) onward, use the upcoming lunar year!
   const effectiveLunarYear =

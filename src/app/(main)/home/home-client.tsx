@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DocumentWithMajor, Major, TopUploader } from '@/types/database';
 import { DocumentCard } from '@/components/editorial/document-card';
 import { resolveAvatarSrc } from '@/components/ui/avatar-preview-modal';
@@ -10,6 +10,8 @@ import {
   SeasonalClockGreeting,
 } from '@/components/seasonal/seasonal-clock-decor';
 import { SeasonalHeroFireworks } from '@/components/seasonal/seasonal-hero-fireworks';
+import { useSeasonal } from '@/components/seasonal/seasonal-context';
+import { getVietnamDateParts } from '@/lib/seasonal/resolver';
 import Link from 'next/link';
 import { ArrowRight, FileText, Trophy, Award, Bell, Clock, X } from 'lucide-react';
 
@@ -26,6 +28,9 @@ export default function HomePageClient({
   topUploaders,
 }: HomePageClientProps) {
   const [showPendingPharmacyNotice, setShowPendingPharmacyNotice] = useState(false);
+  const heroRef = useRef<HTMLElement>(null);
+  const heroTextRef = useRef<HTMLDivElement>(null);
+  const clockCardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
@@ -74,13 +79,13 @@ export default function HomePageClient({
           </div>
         </div>
       )}
-      {/* HERO SECTION — white bg */}
-      <section className="border-b border-ink relative overflow-hidden">
-        <SeasonalHeroFireworks />
+      {/* HERO SECTION — transparent over page background so falling particles stay strictly behind content */}
+      <section ref={heroRef} className="border-b border-ink relative overflow-hidden">
+        <SeasonalHeroFireworks sectionRef={heroRef} textRef={heroTextRef} clockRef={clockCardRef} />
         <div className="arionear-container py-10 md:py-16 relative z-10">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 lg:gap-24">
             {/* Left: text */}
-            <div className="max-w-xl">
+            <div ref={heroTextRef} className="max-w-xl">
               <p className="label-red mb-5">CỔNG TRI THỨC HỌC THUẬT</p>
               <h1 className="page-heading mb-6">
                 Kho tàng <span className="italic">học thuật</span>
@@ -95,14 +100,14 @@ export default function HomePageClient({
                 <Link href="/all-majors" className="btn-primary">
                   Tra cứu tài liệu <ArrowRight size={16} strokeWidth={1.5} />
                 </Link>
-                <Link href="/subjects" className="btn-outline">
+                <Link href="/subjects" className="btn-outline bg-paper">
                   Xem môn học
                 </Link>
               </div>
             </div>
 
             {/* Right: Vietnam clock */}
-            <div className="card p-8 self-start relative">
+            <div ref={clockCardRef} className="card p-8 self-start relative">
               <SeasonalClockTopBorder />
               <SeasonalClockCornerSprite />
               <div className="flex items-center gap-2 mb-1 pr-8">
@@ -369,42 +374,38 @@ function TopUploadersLeaderboard({ uploaders }: { uploaders: TopUploader[] }) {
 }
 
 function VietnamClock() {
+  const { getNow, active } = useSeasonal();
   const [angles, setAngles] = useState({ h: 0, m: 0, s: 0 });
   const [digital, setDigital] = useState('00:00:00');
   const [today, setToday] = useState('');
 
   useEffect(() => {
-    setToday(
-      new Date().toLocaleDateString('vi-VN', {
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-        timeZone: 'Asia/Ho_Chi_Minh',
-      })
-    );
-  }, []);
-
-  useEffect(() => {
     function tick() {
-      const now = new Date();
-      const h = (now.getUTCHours() + 7) % 24;
-      const m = now.getUTCMinutes();
-      const s = now.getUTCSeconds();
+      const now = getNow();
+      const vn = getVietnamDateParts(now);
 
       setAngles({
-        h: (h % 12) * 30 + m * 0.5,
-        m: m * 6 + s * 0.1,
-        s: s * 6,
+        h: (vn.hour % 12) * 30 + vn.minute * 0.5,
+        m: vn.minute * 6 + vn.second * 0.1,
+        s: vn.second * 6,
       });
       setDigital(
-        `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+        `${String(vn.hour).padStart(2, '0')}:${String(vn.minute).padStart(2, '0')}:${String(vn.second).padStart(2, '0')}`
+      );
+      setToday(
+        now.toLocaleDateString('vi-VN', {
+          weekday: 'long',
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+          timeZone: 'Asia/Ho_Chi_Minh',
+        })
       );
     }
     tick();
-    const id = setInterval(tick, 1000);
+    const id = setInterval(tick, 250);
     return () => clearInterval(id);
-  }, []);
+  }, [getNow, active?.vnDateIso]);
 
   const cx = 100,
     cy = 100;

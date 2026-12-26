@@ -22,9 +22,12 @@ export type SceneActorMotion = 'walk' | 'hop' | 'fly' | 'sideways' | 'drift';
 export interface SceneProp {
   sprite: string;
   anchor: ScenePropAnchor;
-  scale: 2 | 3;
+  scale: 2 | 3 | 4;
+  /** Vertical placement in topbar stage: 'ground' touches bottom edge, 'sky' floats near top */
+  placement?: 'ground' | 'sky';
   hideOnMobile?: boolean;
   flagpole?: boolean;
+  flagHeight?: number;
   pixelSteam?: boolean;
   glow?: boolean;
   glowOnFullMoon?: boolean;
@@ -40,6 +43,8 @@ export interface SceneActor {
   convoy?: string[];
   /** Keep clear of center/left flagpole zone for solemn national holidays */
   avoidFlagZone?: ScenePropAnchor;
+  /** Keep ground patrol strictly inside clear lane between standing prop clusters */
+  avoidGroundProps?: boolean;
 }
 
 export interface SceneFallingConfig {

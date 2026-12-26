@@ -65,7 +65,7 @@ function ActionButton({
   className?: string;
 }) {
   const baseClass =
-    'px-3 py-1.5 text-caption font-sans font-medium uppercase tracking-[0.08em] text-white ' +
+    'px-2.5 sm:px-3 py-1.5 min-h-[40px] inline-flex items-center justify-center whitespace-nowrap text-caption font-sans font-medium uppercase tracking-[0.08em] text-white ' +
     'border-2 border-ink transition-all duration-150 ' +
     'hover:translate-x-[2px] hover:translate-y-[2px] ' +
     className;
@@ -228,18 +228,18 @@ export function Header({ onMenuToggle }: HeaderProps) {
   return (
     <header className="sticky top-0 z-50 border-b border-ink bg-paper">
       <SeasonalAdminPreviewBanner />
-      <div ref={barRef} className="relative flex items-center justify-between h-16 md:h-20 px-4 md:px-8 lg:px-12">
+      <div ref={barRef} className="topbar-bar relative flex items-center justify-between h-16 md:h-20 gap-2">
         {/* Left: hamburger + logo */}
-        <div ref={leftRef} className="relative z-20 flex items-center gap-4">
+        <div ref={leftRef} className="relative z-20 flex items-center gap-2 md:gap-4 shrink-0">
           <button
             type="button"
             onClick={onMenuToggle}
-            className="p-2 text-ink-lighter hover:text-ink transition-colors"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-ink-lighter hover:text-ink transition-colors"
             aria-label="Mở menu"
           >
-            <Menu size={24} />
+            <Menu size={22} />
           </button>
-          <Link href="/home">
+          <Link href="/home" className="shrink-0">
             <SeasonalLogo>
               <AnimatedLogo />
             </SeasonalLogo>
@@ -249,8 +249,8 @@ export function Header({ onMenuToggle }: HeaderProps) {
         {/* Pixel seasonal stage strictly within measured gap between logo & right actions */}
         <SeasonalTopbarStage barRef={barRef} leftRef={leftRef} rightRef={rightRef} />
 
-        {/* Right: minimized upload progress + borderless upload icon + notification bell + profile button */}
-        <div ref={rightRef} className="relative z-20 flex items-center gap-2 sm:gap-3">
+        {/* Right: minimized upload progress + effect toggle (md+) + upload icon + notification bell + profile/login */}
+        <div ref={rightRef} className="relative z-20 flex items-center gap-2 sm:gap-3 shrink-0">
           {/* Minimized background upload progress bar on top bar */}
           {bgUpload.active && bgUpload.minimized && (
             <div className="hidden md:flex items-center gap-2.5 border border-ink bg-paper-light px-3 py-1.5 max-w-[260px] lg:max-w-[320px]">
@@ -320,17 +320,17 @@ export function Header({ onMenuToggle }: HeaderProps) {
             </div>
           )}
 
-          {/* Upload icon only, no border */}
+          {/* Effects toggle button on desktop/tablet (>=768px); moved inside mobile menu on <768px */}
           {seasonalRawActive && (
             <button
               type="button"
               onClick={toggleEffectsDisabled}
               title={effectsDisabled ? 'Bật hiệu ứng sự kiện' : 'Tắt hiệu ứng sự kiện'}
               aria-label={effectsDisabled ? 'Bật hiệu ứng' : 'Tắt hiệu ứng'}
-              className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 border border-ink/25 bg-paper-light font-mono text-[10px] uppercase tracking-[0.12em] text-ink-lighter hover:border-ink hover:text-ink transition-colors"
+              className="hidden md:inline-flex items-center gap-1.5 min-h-[40px] px-2.5 py-1 border border-ink/25 bg-paper-light font-mono text-[10px] uppercase tracking-[0.12em] text-ink-lighter hover:border-ink hover:text-ink transition-colors whitespace-nowrap"
             >
               <Sparkles size={12} className={effectsDisabled ? 'opacity-40' : 'text-red'} />
-              <span className="hidden sm:inline">{effectsDisabled ? 'Bật hiệu ứng' : 'Tắt hiệu ứng'}</span>
+              <span>{effectsDisabled ? 'Bật hiệu ứng' : 'Tắt hiệu ứng'}</span>
             </button>
           )}
           <button
@@ -348,7 +348,7 @@ export function Header({ onMenuToggle }: HeaderProps) {
             }}
             title="Tải lên tài liệu / bài giảng"
             aria-label="Tải lên"
-            className="p-2 text-ink hover:text-red transition-colors"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-ink hover:text-red transition-colors"
           >
             <Upload size={20} strokeWidth={1.75} />
           </button>
@@ -366,7 +366,7 @@ export function Header({ onMenuToggle }: HeaderProps) {
                 }}
                 title="Thông báo"
                 aria-label="Thông báo"
-                className="relative p-2 text-ink hover:text-red transition-colors"
+                className="relative min-w-[40px] min-h-[40px] flex items-center justify-center text-ink hover:text-red transition-colors"
               >
                 <Bell size={20} strokeWidth={1.75} />
                 {unreadCount > 0 && (
@@ -505,9 +505,10 @@ export function Header({ onMenuToggle }: HeaderProps) {
                   setDropdownOpen(!dropdownOpen);
                   setNotifOpen(false);
                 }}
-                className="flex items-center gap-2 border-2 border-ink px-3 py-1.5 hover:bg-ink/5 transition-colors"
+                aria-label="Tài khoản"
+                className="topbar-profile-btn flex items-center justify-center gap-1.5 sm:gap-2 border-2 border-ink min-w-[40px] min-h-[40px] py-1 hover:bg-ink/5 transition-colors"
               >
-                <div className="w-7 h-7 border border-ink overflow-hidden bg-ink-lighter flex items-center justify-center">
+                <div className="w-7 h-7 border border-ink overflow-hidden bg-ink-lighter flex items-center justify-center shrink-0">
                   {avatarSrc ? (
                     <img src={avatarSrc} alt={user.name || ''} className="w-full h-full object-cover" />
                   ) : (
@@ -516,8 +517,8 @@ export function Header({ onMenuToggle }: HeaderProps) {
                     </span>
                   )}
                 </div>
-                <span className="font-sans text-body-sm text-ink font-medium hidden sm:inline">@{user.username || 'user'}</span>
-                <ChevronDown size={14} className="text-ink-lighter" />
+                <span className="font-sans text-body-sm text-ink font-medium hidden sm:inline whitespace-nowrap">@{user.username || 'user'}</span>
+                <ChevronDown size={14} className="topbar-profile-chevron text-ink-lighter shrink-0" />
               </button>
 
               {dropdownOpen && (
@@ -547,7 +548,17 @@ export function Header({ onMenuToggle }: HeaderProps) {
             </div>
           ) : (
             <div className="flex items-center">
-              <ActionButton href="/login" color="#D43B2C">Đăng nhập</ActionButton>
+              <Link
+                href="/login"
+                aria-label="Đăng nhập"
+                title="Đăng nhập"
+                className="topbar-login-icon items-center justify-center w-10 h-10 bg-red text-white border-2 border-ink shadow-[3px_3px_0px_0px_#111]"
+              >
+                <User size={18} />
+              </Link>
+              <ActionButton href="/login" color="#D43B2C" className="topbar-login-text">
+                Đăng nhập
+              </ActionButton>
             </div>
           )}
         </div>

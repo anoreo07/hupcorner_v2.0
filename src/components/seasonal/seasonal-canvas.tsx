@@ -63,10 +63,12 @@ export default function SeasonalCanvas({ falling, decor }: SeasonalCanvasProps) 
     const speedMult = decor.particleSpeed ?? 1;
     const sizeMult = decor.particleSize ?? 1;
     const baseDensity = falling.density;
-    const count =
-      falling.kind === 'snow'
-        ? Math.min(120, Math.max(20, Math.round(isMobile ? baseDensity * 0.5 : baseDensity * 1.35)))
-        : Math.max(5, Math.round(isMobile ? baseDensity * 0.5 : baseDensity));
+    const isLargeSprite = falling.kind === 'blossoms' || falling.kind === 'sprite-sparse';
+    const count = isLargeSprite
+      ? Math.min(isMobile ? 5 : 10, Math.max(2, Math.round(isMobile ? baseDensity * 0.5 : baseDensity)))
+      : falling.kind === 'snow'
+      ? Math.min(120, Math.max(20, Math.round(isMobile ? baseDensity * 0.5 : baseDensity * 1.35)))
+      : Math.max(5, Math.round(isMobile ? baseDensity * 0.5 : baseDensity));
 
     // Preload ONLY the sprite images needed by this active event
     const spriteNames = falling.sprites ?? [];
@@ -268,7 +270,7 @@ export default function SeasonalCanvas({ falling, decor }: SeasonalCanvasProps) 
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-40"
+      className="pointer-events-none fixed inset-0 z-0"
     />
   );
 }

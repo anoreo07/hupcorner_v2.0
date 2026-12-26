@@ -238,6 +238,72 @@
   .seasonal-pixel-steam {
     animation: seasonal-pixel-steam 1.35s steps(3, end) infinite;
   }
+  /* Narrow mobile (<360px) responsive topbar helpers (tailwind config uses object screens) */
+  .topbar-bar {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+  .topbar-logo-text {
+    font-size: 1rem;
+    line-height: 1;
+  }
+  .topbar-logo-pill {
+    width: 14px;
+    height: 14px;
+  }
+  .topbar-profile-btn {
+    padding-left: 0.25rem;
+    padding-right: 0.25rem;
+  }
+  @media (min-width: 360px) {
+    .topbar-bar {
+      padding-left: 1rem;
+      padding-right: 1rem;
+    }
+    .topbar-logo-text {
+      font-size: 1.25rem;
+    }
+    .topbar-logo-pill {
+      width: 18px;
+      height: 18px;
+    }
+    .topbar-profile-btn {
+      padding-left: 0.5rem;
+      padding-right: 0.5rem;
+    }
+  }
+  @media (min-width: 640px) {
+    .topbar-logo-text {
+      font-size: 1.5rem;
+    }
+    .topbar-logo-pill {
+      width: 20px;
+      height: 20px;
+    }
+    .topbar-profile-btn {
+      padding-left: 0.75rem;
+      padding-right: 0.75rem;
+    }
+  }
+  @media (min-width: 768px) {
+    .topbar-bar {
+      padding-left: 2rem;
+      padding-right: 2rem;
+    }
+    .topbar-logo-text {
+      font-size: 1.875rem;
+    }
+    .topbar-logo-pill {
+      width: 22px;
+      height: 22px;
+    }
+  }
+  @media (min-width: 1024px) {
+    .topbar-bar {
+      padding-left: 3rem;
+      padding-right: 3rem;
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     .news-ticker-inner {
       animation: none !important;
@@ -272,5 +338,14 @@
     .catalog-with-sidebar {
       grid-template-columns: minmax(0, 1fr) 300px;
     }
+  }
+
+  .topbar-login-icon { display: inline-flex !important; }
+  .topbar-login-text { display: none !important; }
+  .topbar-profile-chevron { display: none !important; }
+  @media (min-width: 360px) {
+    .topbar-login-icon { display: none !important; }
+    .topbar-login-text { display: inline-flex !important; }
+    .topbar-profile-chevron { display: block !important; }
   }
 }

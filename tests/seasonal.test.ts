@@ -9,6 +9,12 @@ import {
   interpolateEventText,
 } from '../src/lib/seasonal/resolver';
 import { getVietnameseZodiacKey } from '../src/lib/seasonal/sprites';
+import {
+  createClock,
+  getCountdownToNewYear,
+  getNewYearDisplayYear,
+  parsePreviewTimestamp,
+} from '../src/lib/seasonal/clock';
 
 test('Lunar calendar: Tết 2007 theo giờ Việt Nam (GMT+7) là 17/02/2007 (khác Trung Quốc 18/02/2007)', () => {
   const tet2007VN = convertLunar2Solar(1, 1, 2007, 0, 7);
@@ -178,4 +184,52 @@ test('Pixel Event Scene selection & special dates (Section 8.2)', () => {
   const resMid = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, midAutumnFullMoon);
   assert.equal(resMid?.event.event_key, 'mid_autumn');
   assert.ok(resMid?.resolvedScene?.props.some((p) => p.sprite === 'full-moon' && p.glow === true));
+});
+
+test('Wave 1 Clock & Countdown: năm 2027 xuyên suốt 28/12/2026–03/01/2027, không âm, người dùng thường không đổi được giờ', () => {
+  for (const iso of [
+    '2026-12-28T05:00:00Z',
+    '2026-12-31T05:00:00Z',
+    '2027-01-01T05:00:00Z',
+    '2027-01-03T05:00:00Z',
+  ]) {
+    const res = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, new Date(iso));
+    assert.equal(res?.event.event_key, 'new_year');
+    assert.equal(res?.vnYear, 2027);
+    assert.ok(res?.resolvedGreeting.includes('2027'));
+    assert.ok(!res?.resolvedGreeting.includes('2028'));
+  }
+  assert.equal(getNewYearDisplayYear(2026, 12), 2027);
+  assert.equal(getNewYearDisplayYear(2027, 1), 2027);
+
+  // Đếm ngược tại 23:59:50 ngày 31/12/2026 giờ VN -> còn đúng 10 giây
+  const cdBefore = getCountdownToNewYear(new Date('2026-12-31T23:59:50+07:00'), 2027);
+  assert.equal(cdBefore.expired, false);
+  assert.equal(cdBefore.days, 0);
+  assert.equal(cdBefore.hours, 0);
+  assert.equal(cdBefore.minutes, 0);
+  assert.equal(cdBefore.seconds, 10);
+
+  // Tại và sau 00:00:00 ngày 01/01/2027 giờ VN -> expired = true, tuyệt đối không âm
+  for (const iso of ['2027-01-01T00:00:00+07:00', '2027-01-01T08:15:00+07:00']) {
+    const cdAfter = getCountdownToNewYear(new Date(iso), 2027);
+    assert.equal(cdAfter.expired, true);
+    assert.equal(cdAfter.days, 0);
+    assert.equal(cdAfter.hours, 0);
+    assert.equal(cdAfter.minutes, 0);
+    assert.equal(cdAfter.seconds, 0);
+  }
+
+  // Người dùng thường (allowPreview = false) không thể đổi giờ qua tham số URL
+  assert.equal(parsePreviewTimestamp('2026-12-31', '23:59:50', false), null);
+
+  // Đồng hồ xem trước dev chạy tiếp tự nhiên từ mốc thời gian đã chọn
+  const startMs = parsePreviewTimestamp('2026-12-31', '23:59:50', true);
+  assert.equal(startMs, Date.parse('2026-12-31T23:59:50+07:00'));
+  let fakeNow = 50000;
+  const clk = createClock(startMs, fakeNow, () => fakeNow);
+  assert.equal(clk.isSimulated, true);
+  assert.equal(clk.getNow().getTime(), startMs);
+  fakeNow += 11000;
+  assert.equal(clk.getNow().getTime(), Date.parse('2027-01-01T00:00:01+07:00'));
 });
