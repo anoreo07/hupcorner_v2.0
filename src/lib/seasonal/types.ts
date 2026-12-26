@@ -45,6 +45,18 @@ export interface SceneActor {
   avoidFlagZone?: ScenePropAnchor;
   /** Keep ground patrol strictly inside clear lane between standing prop clusters */
   avoidGroundProps?: boolean;
+  /** Interactive button action on click (<5px drag movement), e.g. opening the lucky wish card */
+  interactiveAction?: 'lucky-envelope';
+}
+
+export interface SceneMobileClockMascot {
+  sprite: string;
+  motion: 'bounce' | 'walk' | 'hop' | 'sideways' | 'static';
+  flagpole?: boolean;
+  rightCompanion?: {
+    sprite: string;
+    interactiveAction?: 'lucky-envelope';
+  };
 }
 
 export interface SceneFallingConfig {
@@ -78,6 +90,8 @@ export interface EventScene {
   clockSnow?: boolean;
   countdownOnDec31?: boolean;
   emptyMascot?: string;
+  /** Mobile (<768px) mascot perched on the top edge of the "Giờ Hà Nội" card */
+  mobileClockMascot?: SceneMobileClockMascot;
   /** Dynamic lunar flags resolved by resolver (zero event-name checks in components) */
   useZodiacActor?: boolean;
   addGoldfishOnKitchenGodDay?: boolean;

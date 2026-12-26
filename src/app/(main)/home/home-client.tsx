@@ -10,6 +10,7 @@ import {
   SeasonalClockGreeting,
 } from '@/components/seasonal/seasonal-clock-decor';
 import { SeasonalHeroFireworks } from '@/components/seasonal/seasonal-hero-fireworks';
+import { SeasonalMobileClockMascot } from '@/components/seasonal/seasonal-mobile-clock-mascot';
 import { useSeasonal } from '@/components/seasonal/seasonal-context';
 import { getVietnamDateParts } from '@/lib/seasonal/resolver';
 import Link from 'next/link';
@@ -106,9 +107,10 @@ export default function HomePageClient({
               </div>
             </div>
 
-            {/* Right: Vietnam clock */}
-            <div ref={clockCardRef} className="card p-8 self-start relative">
+            {/* Right: Vietnam clock (reserved top headroom on mobile for perched seasonal mascot) */}
+            <div ref={clockCardRef} className="card p-8 self-start relative mt-9 md:mt-0">
               <SeasonalClockTopBorder />
+              <SeasonalMobileClockMascot />
               <SeasonalClockCornerSprite />
               <div className="flex items-center gap-2 mb-1 pr-8">
                 <span className="w-2 h-2 rounded-full bg-red inline-block" />

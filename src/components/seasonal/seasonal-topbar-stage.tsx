@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useSeasonal } from './seasonal-context';
 import { PixelSprite } from './pixel-sprite';
+import { getSpriteBottomTrim, getSpriteNativeSize } from '@/lib/seasonal/sprites';
 import type { SceneActor, SceneProp } from '@/lib/seasonal/types';
 
 interface SeasonalTopbarStageProps {
@@ -26,6 +27,9 @@ interface ActorRuntime {
   falling: boolean;
   dragOffsetX: number;
   dragOffsetY: number;
+  startClientX: number;
+  startClientY: number;
+  maxMoveDist: number;
   baseY: number;
   minX: number;
   maxX: number;
@@ -33,12 +37,17 @@ interface ActorRuntime {
 
 const MIN_STAGE_WIDTH = 80;
 const STAGE_PADDING = 10;
+const DRAG_CLICK_THRESHOLD_PX = 5;
 
 function estimateActorSize(spec: SceneActor): { width: number; height: number } {
+  const nativeSvg = getSpriteNativeSize(spec.sprite);
+  const baseH = nativeSvg ? nativeSvg.height * 3 : 30;
+  const baseW = nativeSvg ? nativeSvg.width * 3 : 32;
   const visualCount = spec.convoy?.length === 2 ? 2 : 1 + (spec.convoy?.length ?? 0);
+  const isButton = spec.interactiveAction === 'lucky-envelope';
   return {
-    width: visualCount * 32,
-    height: 30,
+    width: Math.max(isButton ? 40 : 0, visualCount * baseW),
+    height: Math.max(isButton ? 40 : 0, baseH),
   };
 }
 
@@ -51,7 +60,7 @@ function PropGraphic({
 }) {
   if (prop.flagpole) {
     const flagH = prop.flagHeight ?? 20;
-    const poleH = Math.max(44, flagH + 22);
+    const poleH = Math.min(58, Math.max(44, flagH + 22));
     return (
       <div className="relative flex items-start">
         <div
@@ -67,8 +76,13 @@ function PropGraphic({
     );
   }
 
+  const bottomTrim = prop.placement === 'sky' ? 0 : getSpriteBottomTrim(prop.sprite) * prop.scale;
+
   return (
-    <div className="flex flex-col items-center">
+    <div
+      className="flex flex-col items-center leading-none"
+      style={bottomTrim > 0 ? { marginBottom: `-${bottomTrim}px` } : undefined}
+    >
       {prop.pixelSteam && shouldAnimate && (
         <div className="flex items-end gap-[3px] mb-[2px]" aria-hidden="true">
           <span className="w-[3px] h-[3px] bg-[#8FA9C4]/70 seasonal-pixel-steam" />
@@ -84,11 +98,11 @@ function PropGraphic({
       )}
 
       <div
-        className="relative"
+        className="relative leading-none"
         style={
           prop.glow
             ? {
-                filter: 'drop-shadow(0 0 8px rgba(250, 204, 21, 0.9))',
+                filter: 'drop-shadow(0 0 9px rgba(250, 204, 21, 0.92))',
               }
             : undefined
         }
@@ -102,7 +116,7 @@ function PropGraphic({
 /**
  * Topbar pixel stage occupying ONLY the measured empty space between the logo cluster
  * and the right action buttons. Zero added topbar height.
- * 100% data-driven from resolvedScene (no event-name checks).
+ * 100% data-driven from resolvedScene (zero event-name checks).
  */
 export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopbarStageProps) {
   const { active, shouldAnimate } = useSeasonal();
@@ -114,8 +128,8 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
     height: 0,
     isMobile: false,
   });
+  const [shakingId, setShakingId] = useState<string | null>(null);
 
-  // Measure real gap between logo cluster & right buttons on mount and resize
   useEffect(() => {
     const measure = () => {
       const bar = barRef.current;
@@ -161,7 +175,7 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
     };
   }, [barRef, leftRef, rightRef, active?.event.event_key]);
 
-  // Expand actor specs into renderable instances (mobile caps to max 1 actor, non-draggable)
+  // Expand animated actor specs (mobile caps to max 1 non-draggable actor)
   const actorSpecs: Array<{ id: string; spec: SceneActor; index: number }> = [];
   if (scene && shouldAnimate && bounds.width >= MIN_STAGE_WIDTH) {
     let idx = 0;
@@ -180,17 +194,22 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
     }
   }
 
+  // Interactive actors (e.g. lucky envelope) remain stationary and clickable even when effects/motion are OFF
+  const staticInteractiveActors =
+    scene && !shouldAnimate && !bounds.isMobile && bounds.width >= MIN_STAGE_WIDTH
+      ? scene.actors.filter((a) => Boolean(a.interactiveAction))
+      : [];
+
   const runtimeRef = useRef<ActorRuntime[]>([]);
-  const nodeMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const nodeMapRef = useRef<Map<string, HTMLElement>>(new Map());
   const flipMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const stageElRef = useRef<HTMLDivElement | null>(null);
   const leftGroundRef = useRef<HTMLDivElement | null>(null);
   const rightGroundRef = useRef<HTMLDivElement | null>(null);
+  const skipNextClickIdRef = useRef<string | null>(null);
 
-  // Key identifying current actor set & stage dimensions
   const actorSignature = `${active?.event.event_key || ''}|${actorSpecs.map((a) => a.id).join(',')}|${bounds.width}|${bounds.height}|${shouldAnimate}`;
 
-  // Shared single requestAnimationFrame loop for all topbar actors
   useEffect(() => {
     if (!shouldAnimate || actorSpecs.length === 0 || bounds.width < MIN_STAGE_WIDTH) {
       runtimeRef.current = [];
@@ -200,16 +219,30 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
     const stageW = bounds.width;
     const stageH = Math.max(56, bounds.height);
 
-    // Estimate clear lane margins from standing ground prop clusters (so walking actors never overlap props)
-    const leftProps = (scene?.props ?? []).filter((p) => (p.placement ?? 'ground') === 'ground' && p.anchor === 'left' && !(bounds.isMobile && p.hideOnMobile));
-    const rightProps = (scene?.props ?? []).filter((p) => (p.placement ?? 'ground') === 'ground' && p.anchor === 'right' && !(bounds.isMobile && p.hideOnMobile));
+    const leftProps = (scene?.props ?? []).filter(
+      (p) => (p.placement ?? 'ground') === 'ground' && p.anchor === 'left' && !(bounds.isMobile && p.hideOnMobile)
+    );
+    const rightProps = (scene?.props ?? []).filter(
+      (p) => (p.placement ?? 'ground') === 'ground' && p.anchor === 'right' && !(bounds.isMobile && p.hideOnMobile)
+    );
+    const hasRightSkyProp = (scene?.props ?? []).some(
+      (p) => p.placement === 'sky' && p.anchor === 'right' && !(bounds.isMobile && p.hideOnMobile)
+    );
+
+    const calcClusterW = (props: SceneProp[]) =>
+      props.reduce((sum, p) => {
+        const nat = getSpriteNativeSize(p.sprite);
+        const w = p.flagpole ? Math.round(((p.flagHeight ?? 20) * 3) / 2) + 8 : (nat ? nat.width : 11) * p.scale;
+        return sum + w + 6;
+      }, 0);
+
     const leftClusterW = Math.max(
       leftGroundRef.current?.getBoundingClientRect().width ?? 0,
-      leftProps.reduce((sum, p) => sum + p.scale * 11 + 6, 0)
+      calcClusterW(leftProps)
     );
     const rightClusterW = Math.max(
       rightGroundRef.current?.getBoundingClientRect().width ?? 0,
-      rightProps.reduce((sum, p) => sum + p.scale * 11 + 6, 0)
+      calcClusterW(rightProps)
     );
 
     const runtimes: ActorRuntime[] = actorSpecs.map(({ id, spec, index }) => {
@@ -219,23 +252,26 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
 
       if (spec.avoidGroundProps) {
         const safeMin = leftClusterW > 0 ? Math.ceil(leftClusterW) + 16 : 8;
-        const safeMax = rightClusterW > 0 ? stageW - Math.ceil(rightClusterW) - width - 16 : stageW - width - 8;
+        const rightGuard = Math.max(
+          rightClusterW > 0 ? Math.ceil(rightClusterW) + 16 : 8,
+          hasRightSkyProp && spec.motion === 'hop' ? 56 : 0
+        );
+        const safeMax = stageW - rightGuard - width;
         if (safeMax > safeMin + 24) {
           minX = safeMin;
           maxX = safeMax;
         }
       }
 
-      // Keep flying doves clear of solemn national flag pole zone
       if (spec.avoidFlagZone === 'left') {
-        minX = Math.min(Math.max(76, Math.round(stageW * 0.18)), maxX);
+        minX = Math.min(Math.max(82, Math.round(stageW * 0.18)), maxX);
       } else if (spec.avoidFlagZone === 'center' && stageW > 260) {
         const half = Math.floor(stageW / 2);
         if (index % 2 === 0) {
           minX = 8;
-          maxX = Math.max(minX + 10, half - 54 - width);
+          maxX = Math.max(minX + 10, half - 58 - width);
         } else {
-          minX = Math.min(half + 54, maxX);
+          minX = Math.min(half + 58, maxX);
           maxX = Math.max(minX + 10, stageW - width - 8);
         }
       }
@@ -266,6 +302,9 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
         falling: false,
         dragOffsetX: 0,
         dragOffsetY: 0,
+        startClientX: 0,
+        startClientY: 0,
+        maxMoveDist: 0,
         baseY,
         minX,
         maxX,
@@ -284,10 +323,10 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
       }
       const flipEl = flipMapRef.current.get(rt.id);
       if (flipEl) {
-        // Sideways (crab) and symmetrical non-animal items (balloon, red-envelope) don't need mirror flip
         const shouldFlip =
           rt.spec.motion !== 'sideways' &&
           rt.spec.motion !== 'drift' &&
+          rt.spec.interactiveAction !== 'lucky-envelope' &&
           rt.dir === 1;
         flipEl.style.transform = shouldFlip ? 'scaleX(-1)' : 'scaleX(1)';
       }
@@ -333,8 +372,7 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
         }
 
         if (rt.spec.motion === 'hop') {
-          // Quantized pixel hop arc (3px steps = 1 native pixel at x3)
-          const hopHeight = Math.round((Math.abs(Math.sin(rt.phase)) * 12) / 3) * 3;
+          const hopHeight = Math.round((Math.abs(Math.sin(rt.phase)) * 9) / 3) * 3;
           rt.y = Math.max(2, rt.baseY - hopHeight);
         } else if (isAir) {
           const driftAmp = rt.spec.motion === 'drift' ? 5 : 4;
@@ -374,7 +412,6 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
     return null;
   }
 
-  // Filter props for mobile (max 1 prop on < 768px) and separate by placement ('ground' vs 'sky') & anchor
   const visibleProps = bounds.isMobile
     ? scene.props.filter((p) => !p.hideOnMobile).slice(0, 1)
     : scene.props;
@@ -386,7 +423,15 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
 
   const findRuntime = (id: string) => runtimeRef.current.find((r) => r.id === id);
 
-  const handlePointerDown = (id: string, e: React.PointerEvent<HTMLDivElement>) => {
+  const triggerLuckyEnvelope = (id: string, triggerEl: HTMLElement | null) => {
+    setShakingId(id);
+    window.setTimeout(() => {
+      setShakingId((cur) => (cur === id ? null : cur));
+      window.dispatchEvent(new CustomEvent('hup-open-lucky-envelope', { detail: { trigger: triggerEl } }));
+    }, shouldAnimate ? 220 : 0);
+  };
+
+  const handlePointerDown = (id: string, e: React.PointerEvent<HTMLElement>) => {
     const rt = findRuntime(id);
     if (!rt || !rt.spec.draggable || bounds.isMobile) return;
     const stageRect = stageElRef.current?.getBoundingClientRect();
@@ -395,21 +440,32 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
-      // ignore if capture unavailable
+      // ignore
     }
 
     rt.dragging = true;
     rt.falling = false;
     rt.vy = 0;
+    rt.startClientX = e.clientX;
+    rt.startClientY = e.clientY;
+    rt.maxMoveDist = 0;
     rt.dragOffsetX = e.clientX - stageRect.left - rt.x;
     rt.dragOffsetY = e.clientY - stageRect.top - rt.y;
   };
 
-  const handlePointerMove = (id: string, e: React.PointerEvent<HTMLDivElement>) => {
+  const handlePointerMove = (id: string, e: React.PointerEvent<HTMLElement>) => {
     const rt = findRuntime(id);
     if (!rt || !rt.dragging) return;
     const stageRect = stageElRef.current?.getBoundingClientRect();
     if (!stageRect) return;
+
+    const dist = Math.hypot(e.clientX - rt.startClientX, e.clientY - rt.startClientY);
+    if (dist > rt.maxMoveDist) rt.maxMoveDist = dist;
+
+    // Only start displacing interactive buttons once drag threshold (>= 5px) is crossed
+    if (rt.spec.interactiveAction && rt.maxMoveDist < DRAG_CLICK_THRESHOLD_PX) {
+      return;
+    }
 
     const rawX = e.clientX - stageRect.left - rt.dragOffsetX;
     const rawY = e.clientY - stageRect.top - rt.dragOffsetY;
@@ -417,7 +473,7 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
     rt.y = Math.max(0, Math.min(Math.max(0, bounds.height - rt.height), rawY));
   };
 
-  const releaseDrag = (id: string, e: React.PointerEvent<HTMLDivElement>) => {
+  const releaseDrag = (id: string, e: React.PointerEvent<HTMLElement>, isCancel = false) => {
     const rt = findRuntime(id);
     if (!rt || !rt.dragging) return;
     rt.dragging = false;
@@ -430,13 +486,22 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
       // ignore
     }
 
+    const wasDragged = rt.maxMoveDist >= DRAG_CLICK_THRESHOLD_PX;
+    if (rt.spec.interactiveAction === 'lucky-envelope' && !isCancel) {
+      if (wasDragged) {
+        // Suppress the trailing native click after a >=5px drag
+        skipNextClickIdRef.current = id;
+        window.setTimeout(() => {
+          if (skipNextClickIdRef.current === id) skipNextClickIdRef.current = null;
+        }, 120);
+      }
+    }
+
     const isAir = rt.spec.motion === 'fly' || rt.spec.motion === 'drift';
     if (isAir) {
-      // Flying/drifting actors stay at drop Y and resume gliding
       rt.baseY = rt.y;
       rt.falling = false;
     } else if (rt.y < rt.baseY - 2) {
-      // Ground actors fall back cleanly to bottom edge then resume walking
       rt.falling = true;
       rt.vy = 0;
     }
@@ -445,7 +510,6 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
   return (
     <div
       ref={stageElRef}
-      aria-hidden="true"
       className="pointer-events-none select-none absolute top-0 bottom-0 overflow-hidden z-10"
       style={{
         left: `${bounds.left}px`,
@@ -505,63 +569,112 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
         );
       })}
 
+      {/* Static interactive actors (e.g. lucky envelope remains focusable & clickable even when effects are OFF) */}
+      {staticInteractiveActors.map((actor, idx) => {
+        const id = `static-${actor.sprite}-${idx}`;
+        return (
+          <button
+            key={id}
+            type="button"
+            aria-label="Mở bao lì xì"
+            onClick={(e) => triggerLuckyEnvelope(id, e.currentTarget)}
+            className="pointer-events-auto cursor-pointer absolute bottom-0 right-4 min-w-[40px] min-h-[40px] flex items-end justify-center z-20 bg-transparent border-0 p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red"
+          >
+            <PixelSprite name={actor.sprite} scale={3} />
+          </button>
+        );
+      })}
+
       {/* Moving Actors (disabled when "Tắt hiệu ứng" or prefers-reduced-motion is active) */}
       {shouldAnimate &&
         actorSpecs.map(({ id, spec }) => {
           const canDrag = spec.draggable && !bounds.isMobile;
           const isConvoy = Boolean(spec.convoy && spec.convoy.length > 0);
+          const isLuckyButton = spec.interactiveAction === 'lucky-envelope';
           const bounceClass =
             spec.motion === 'walk' || spec.motion === 'sideways'
               ? 'seasonal-pixel-bounce'
               : '';
+          const shakeClass = shakingId === id ? 'seasonal-envelope-shake' : '';
+
+          const spriteContent = (
+            <div
+              ref={(el) => {
+                if (el) flipMapRef.current.set(id, el);
+                else flipMapRef.current.delete(id);
+              }}
+            >
+              <div className={`flex items-end ${bounceClass} ${shakeClass}`}>
+                <PixelSprite name={spec.sprite} scale={3} />
+                {isConvoy && spec.convoy && (
+                  <div className="relative flex items-end -ml-1">
+                    {spec.convoy.length === 2 ? (
+                      <div className="relative flex items-end">
+                        <PixelSprite name={spec.convoy[0]} scale={3} />
+                        <div className="absolute -top-[10px] left-[2px]">
+                          <PixelSprite name={spec.convoy[1]} scale={2} />
+                        </div>
+                      </div>
+                    ) : (
+                      spec.convoy.map((trailer, tIdx) => (
+                        <PixelSprite key={`${trailer}-${tIdx}`} name={trailer} scale={3} />
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+
+          if (isLuckyButton) {
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-label="Mở bao lì xì"
+                ref={(el) => {
+                  if (el) nodeMapRef.current.set(id, el);
+                  else nodeMapRef.current.delete(id);
+                }}
+                onPointerDown={canDrag ? (e) => handlePointerDown(id, e) : undefined}
+                onPointerMove={canDrag ? (e) => handlePointerMove(id, e) : undefined}
+                onPointerUp={canDrag ? (e) => releaseDrag(id, e, false) : undefined}
+                onPointerCancel={canDrag ? (e) => releaseDrag(id, e, true) : undefined}
+                onLostPointerCapture={canDrag ? (e) => releaseDrag(id, e, true) : undefined}
+                onClick={(e) => {
+                  if (skipNextClickIdRef.current === id) {
+                    skipNextClickIdRef.current = null;
+                    return;
+                  }
+                  triggerLuckyEnvelope(id, e.currentTarget);
+                }}
+                className="absolute top-0 left-0 will-change-transform z-20 pointer-events-auto cursor-pointer min-w-[40px] min-h-[40px] flex items-end justify-center bg-transparent border-0 p-0 touch-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-red"
+              >
+                {spriteContent}
+              </button>
+            );
+          }
 
           return (
             <div
               key={id}
+              aria-hidden="true"
               ref={(el) => {
                 if (el) nodeMapRef.current.set(id, el);
                 else nodeMapRef.current.delete(id);
               }}
               onPointerDown={canDrag ? (e) => handlePointerDown(id, e) : undefined}
               onPointerMove={canDrag ? (e) => handlePointerMove(id, e) : undefined}
-              onPointerUp={canDrag ? (e) => releaseDrag(id, e) : undefined}
-              onPointerCancel={canDrag ? (e) => releaseDrag(id, e) : undefined}
-              onLostPointerCapture={canDrag ? (e) => releaseDrag(id, e) : undefined}
+              onPointerUp={canDrag ? (e) => releaseDrag(id, e, false) : undefined}
+              onPointerCancel={canDrag ? (e) => releaseDrag(id, e, true) : undefined}
+              onLostPointerCapture={canDrag ? (e) => releaseDrag(id, e, true) : undefined}
               className={`absolute top-0 left-0 will-change-transform z-20 ${
                 canDrag
                   ? 'pointer-events-auto cursor-grab active:cursor-grabbing touch-none'
                   : 'pointer-events-none'
               }`}
             >
-              <div
-                ref={(el) => {
-                  if (el) flipMapRef.current.set(id, el);
-                  else flipMapRef.current.delete(id);
-                }}
-              >
-                <div className={`flex items-end ${bounceClass}`}>
-                  {/* Lead sprite (faces left natively; parent flips cleanly when moving right) */}
-                  <PixelSprite name={spec.sprite} scale={3} />
-
-                  {/* Convoy trailers (e.g. sled carrying santa trailing behind reindeer) */}
-                  {isConvoy && spec.convoy && (
-                    <div className="relative flex items-end -ml-1">
-                      {spec.convoy.length === 2 ? (
-                        <div className="relative flex items-end">
-                          <PixelSprite name={spec.convoy[0]} scale={3} />
-                          <div className="absolute -top-[10px] left-[2px]">
-                            <PixelSprite name={spec.convoy[1]} scale={2} />
-                          </div>
-                        </div>
-                      ) : (
-                        spec.convoy.map((trailer, tIdx) => (
-                          <PixelSprite key={`${trailer}-${tIdx}`} name={trailer} scale={3} />
-                        ))
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
+              {spriteContent}
             </div>
           );
         })}

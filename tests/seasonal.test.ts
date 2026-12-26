@@ -8,7 +8,12 @@ import {
   getEventStatus,
   interpolateEventText,
 } from '../src/lib/seasonal/resolver';
-import { getVietnameseZodiacKey } from '../src/lib/seasonal/sprites';
+import {
+  getSpriteNativeSize,
+  getSpriteSrc,
+  getVietnameseZodiacKey,
+  pickNextLuckyWishIndex,
+} from '../src/lib/seasonal/sprites';
 import {
   createClock,
   getCountdownToNewYear,
@@ -232,4 +237,56 @@ test('Wave 1 Clock & Countdown: năm 2027 xuyên suốt 28/12/2026–03/01/2027,
   assert.equal(clk.getNow().getTime(), startMs);
   fakeNow += 11000;
   assert.equal(clk.getNow().getTime(), Date.parse('2027-01-01T00:00:01+07:00'));
+});
+
+test('Wave 2 Outlined sprites, event polish, mobile mascot & non-repeating lucky wishes', () => {
+  // All 7 new outlined/custom SVGs registered with exact SVG dimensions
+  for (const name of [
+    'dove-outline',
+    'pho-outline',
+    'hot-drink-outline',
+    'ice-cream-outline',
+    'sparkles-outline',
+    'daisy-outline',
+    'phoenix-flower',
+  ]) {
+    assert.equal(getSpriteSrc(name), `/event-sprites/${name}.svg`);
+    const dims = getSpriteNativeSize(name);
+    assert.ok(dims && dims.width > 0 && dims.height > 0, `Missing SVG size for ${name}`);
+  }
+
+  // 06/02/2027 -> zodiac mui both on desktop actor and mobile clock mascot
+  const resTet = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, new Date('2027-02-06T05:00:00Z'));
+  assert.equal(resTet?.zodiacKey, 'mui');
+  assert.equal(resTet?.resolvedScene?.mobileClockMascot?.sprite, 'zodiac-mui');
+  assert.equal(resTet?.resolvedScene?.mobileClockMascot?.rightCompanion?.sprite, 'red-envelope');
+  // Kumquat, banh-chung, firecracker grouped on left
+  assert.ok(
+    resTet?.resolvedScene?.props
+      .filter((p) => ['kumquat', 'banh-chung', 'firecracker'].includes(p.sprite))
+      .every((p) => p.anchor === 'left' && p.placement === 'ground')
+  );
+
+  // 30/4: no logoAccent, 45x30 flagpole (flagHeight=30), dove-outline
+  const res304 = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, new Date('2026-04-30T05:00:00Z'));
+  assert.equal(res304?.resolvedScene?.logoAccent, undefined);
+  assert.ok(res304?.resolvedScene?.props.some((p) => p.sprite === 'flag-vn' && p.flagHeight === 30));
+  assert.ok(res304?.resolvedScene?.actors.some((a) => a.sprite === 'dove-outline' && !a.draggable));
+
+  // 2/9: keeps flag-vn logoAccent, 45x30 center flagpole, lotus x3, dove-outline
+  const res29 = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, new Date('2026-09-02T05:00:00Z'));
+  assert.equal(res29?.resolvedScene?.logoAccent?.sprite, 'flag-vn');
+  assert.ok(res29?.resolvedScene?.props.some((p) => p.sprite === 'flag-vn' && p.anchor === 'center' && p.flagHeight === 30));
+  assert.ok(res29?.resolvedScene?.props.filter((p) => p.sprite === 'lotus').every((p) => p.scale === 3));
+
+  // Lucky wishes: never repeats consecutively across 100 picks
+  let prev: number | null = null;
+  for (let i = 0; i < 100; i++) {
+    const next = pickNextLuckyWishIndex(12, prev);
+    assert.ok(next >= 0 && next < 12);
+    if (prev !== null) {
+      assert.notEqual(next, prev, `Consecutive duplicate wish index at step ${i}`);
+    }
+    prev = next;
+  }
 });

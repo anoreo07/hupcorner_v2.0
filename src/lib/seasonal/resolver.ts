@@ -290,6 +290,7 @@ export function buildResolvedPayload(
         count: 1,
         draggable: true,
         speed: 0.52,
+        avoidGroundProps: true,
       });
     }
 
@@ -303,10 +304,20 @@ export function buildResolvedPayload(
       });
     }
 
+    const mobileClockMascot = event.scene.mobileClockMascot
+      ? {
+          ...event.scene.mobileClockMascot,
+          sprite: event.scene.useZodiacActor
+            ? getZodiacSpriteName(effectiveLunarYear)
+            : event.scene.mobileClockMascot.sprite,
+        }
+      : undefined;
+
     resolvedScene = {
       ...event.scene,
       props,
       actors,
+      mobileClockMascot,
       emptyMascot:
         event.scene.useZodiacActor
           ? getZodiacSpriteName(effectiveLunarYear)

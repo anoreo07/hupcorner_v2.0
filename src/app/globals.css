@@ -238,6 +238,14 @@
   .seasonal-pixel-steam {
     animation: seasonal-pixel-steam 1.35s steps(3, end) infinite;
   }
+  @keyframes seasonal-envelope-shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-3px); }
+    75% { transform: translateX(3px); }
+  }
+  .seasonal-envelope-shake {
+    animation: seasonal-envelope-shake 0.16s steps(2, end) 2;
+  }
   /* Narrow mobile (<360px) responsive topbar helpers (tailwind config uses object screens) */
   .topbar-bar {
     padding-left: 0.5rem;
@@ -310,7 +318,8 @@
     }
     .seasonal-motion,
     .seasonal-pixel-bounce,
-    .seasonal-pixel-steam {
+    .seasonal-pixel-steam,
+    .seasonal-envelope-shake {
       animation: none !important;
       transition: none !important;
     }

@@ -1,15 +1,23 @@
 /**
- * Sprite asset registry & zodiac helper for pixel event decorations.
+ * Sprite asset registry, native SVG pixel dimensions, zodiac & lucky-wish helpers.
  * All assets are served locally from /event-sprites/ (zero external network calls).
  */
 
-const SVG_SPRITES = new Set([
-  'star-lantern',
-  'banh-chung',
-  'mooncake',
-  'daisy',
-  'flag-vn',
-]);
+export const SVG_SPRITE_DIMENSIONS: Record<string, { width: number; height: number }> = {
+  'star-lantern': { width: 11, height: 12 },
+  'banh-chung': { width: 10, height: 10 },
+  mooncake: { width: 10, height: 8 },
+  daisy: { width: 9, height: 10 },
+  'dove-outline': { width: 12, height: 12 },
+  'pho-outline': { width: 12, height: 12 },
+  'hot-drink-outline': { width: 9, height: 12 },
+  'ice-cream-outline': { width: 7, height: 12 },
+  'sparkles-outline': { width: 9, height: 12 },
+  'daisy-outline': { width: 11, height: 12 },
+  'phoenix-flower': { width: 11, height: 11 },
+};
+
+const SVG_SPRITES = new Set([...Object.keys(SVG_SPRITE_DIMENSIONS), 'flag-vn']);
 
 export function getSpriteSrc(name: string): string {
   const ext = SVG_SPRITES.has(name) ? 'svg' : 'png';
@@ -18,6 +26,26 @@ export function getSpriteSrc(name: string): string {
 
 export function isVectorSprite(name: string): boolean {
   return name === 'flag-vn';
+}
+
+/**
+ * Native empty transparent bottom rows measured in source PNG sprites so ground props
+ * and perched mobile mascots touch the exact bottom border with zero visual hover gap.
+ */
+export const SPRITE_BOTTOM_TRIM_PX: Record<string, number> = {
+  lotus: 2,
+  gift: 1,
+  'glowing-star': 1,
+  bicycle: 1,
+  crab: 1,
+};
+
+export function getSpriteBottomTrim(name: string): number {
+  return SPRITE_BOTTOM_TRIM_PX[name] ?? 0;
+}
+
+export function getSpriteNativeSize(name: string): { width: number; height: number } | null {
+  return SVG_SPRITE_DIMENSIONS[name] ?? null;
 }
 
 export const ZODIAC_KEYS = [
@@ -49,4 +77,21 @@ export function getVietnameseZodiacKey(lunarYear: number): ZodiacKey {
 
 export function getZodiacSpriteName(lunarYear: number): string {
   return `zodiac-${getVietnameseZodiacKey(lunarYear)}`;
+}
+
+/**
+ * Picks a random index in [0, poolLength - 1] that never repeats `prevIndex` consecutively
+ * (whenever poolLength > 1).
+ */
+export function pickNextLuckyWishIndex(
+  poolLength: number,
+  prevIndex: number | null,
+  randomFn: () => number = Math.random
+): number {
+  if (poolLength <= 1) return 0;
+  if (prevIndex === null || prevIndex < 0 || prevIndex >= poolLength) {
+    return Math.floor(randomFn() * poolLength) % poolLength;
+  }
+  const offset = 1 + (Math.floor(randomFn() * (poolLength - 1)) % (poolLength - 1));
+  return (prevIndex + offset) % poolLength;
 }

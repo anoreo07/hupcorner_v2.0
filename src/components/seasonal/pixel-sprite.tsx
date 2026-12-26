@@ -1,11 +1,11 @@
 'use client';
 
 import React from 'react';
-import { getSpriteSrc, isVectorSprite } from '@/lib/seasonal/sprites';
+import { getSpriteNativeSize, getSpriteSrc, isVectorSprite } from '@/lib/seasonal/sprites';
 
 interface PixelSpriteProps {
   name: string;
-  /** Integer scale multiplier for 10px base sprites: 2=20px, 3=30px, 4=40px */
+  /** Integer scale multiplier: PNGs scale 10px * scale; pixel SVGs scale native SVG px * scale */
   scale?: 2 | 3 | 4;
   /** Optional override height for crisp vector flag-vn (exact 3:2 ratio maintained) */
   vectorHeight?: number;
@@ -16,7 +16,8 @@ interface PixelSpriteProps {
 
 /**
  * Renders a local sprite from /event-sprites/ following strict pixel-art rules:
- * - Pixel PNGs & custom pixel SVGs: integer heights (20px / 30px / 40px), width: auto, image-rendering: pixelated.
+ * - Outlined/custom pixel SVGs: exact nativeWidth * scale x nativeHeight * scale, image-rendering: pixelated.
+ * - SerenityOS 10px PNGs: integer heights (20px / 30px / 40px), width: auto, image-rendering: pixelated.
  * - Vector flag-vn.svg: exact 3:2 aspect ratio, NEVER pixelated, NEVER flipped, NEVER distorted.
  */
 export function PixelSprite({
@@ -47,7 +48,9 @@ export function PixelSprite({
     );
   }
 
-  const pxHeight = scale * 10;
+  const nativeSvg = getSpriteNativeSize(name);
+  const pxHeight = nativeSvg ? nativeSvg.height * scale : scale * 10;
+  const pxWidth = nativeSvg ? nativeSvg.width * scale : undefined;
 
   return (
     <img
@@ -55,9 +58,11 @@ export function PixelSprite({
       alt=""
       aria-hidden="true"
       draggable={false}
+      width={pxWidth}
+      height={pxHeight}
       style={{
         height: `${pxHeight}px`,
-        width: 'auto',
+        width: pxWidth ? `${pxWidth}px` : 'auto',
         imageRendering: 'pixelated',
         transform: flipX ? 'scaleX(-1)' : undefined,
         ...style,

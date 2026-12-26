@@ -92,12 +92,12 @@ export function SeasonalHeaderGarland() {
     return (
       <div
         aria-hidden="true"
-        className="pointer-events-none select-none absolute left-0 right-0 top-full h-[24px] overflow-hidden z-20 flex flex-nowrap items-start"
+        className="pointer-events-none select-none absolute left-0 right-0 top-full h-[28px] overflow-hidden z-20 flex flex-nowrap items-start"
       >
         {Array.from({ length: count }, (_, idx) => {
           const spriteName = garlandSprites[idx % garlandSprites.length];
           return (
-            <div key={idx} className="relative w-[72px] h-[24px] shrink-0 flex justify-center">
+            <div key={idx} className="relative w-[72px] h-[28px] shrink-0 flex justify-center">
               <svg
                 viewBox="0 0 72 10"
                 className="absolute left-0 right-0 top-0 w-[72px] h-[10px] overflow-visible"
