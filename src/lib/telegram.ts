@@ -129,6 +129,16 @@ export class TelegramFileTooLargeError extends Error {
   }
 }
 
+export class TelegramRateLimitError extends Error {
+  retryAfter: number;
+
+  constructor(retryAfter: number, description?: string) {
+    super(description || `Telegram rate limit exceeded, retry after ${retryAfter}s`);
+    this.name = 'TelegramRateLimitError';
+    this.retryAfter = Math.max(1, Math.ceil(retryAfter));
+  }
+}
+
 export async function uploadFileChunked(
   buffer: Buffer,
   fileName: string,
@@ -255,6 +265,12 @@ export async function getDirectDownloadUrl(fileId: string, botIndex: number = 1)
   const infoRes = await fetch(infoUrl);
   const infoData = await infoRes.json();
   if (!infoData.ok) {
+    if (infoRes.status === 429 || infoData.error_code === 429 || infoData.parameters?.retry_after) {
+      throw new TelegramRateLimitError(
+        Number(infoData.parameters?.retry_after) || 5,
+        infoData.description
+      );
+    }
     if (String(infoData.description || '').toLowerCase().includes('file is too big')) {
       throw new TelegramFileTooLargeError(cleanFileId);
     }
@@ -273,6 +289,32 @@ export async function deleteMessageFromTelegram(messageId: number, botIndex: num
   });
   const data = await res.json();
   return Boolean(data.ok);
+}
+
+export async function deleteTelegramMessagesBatch(
+  messageIds: number[],
+  botIndex: number = 1,
+  concurrency: number = 5
+): Promise<void> {
+  const uniqueIds = Array.from(new Set(messageIds.filter((id) => Number.isInteger(id) && id > 0)));
+  if (uniqueIds.length === 0) return;
+
+  const limit = Math.max(1, Math.min(concurrency, uniqueIds.length));
+  let cursor = 0;
+
+  const worker = async () => {
+    while (cursor < uniqueIds.length) {
+      const current = cursor++;
+      const messageId = uniqueIds[current];
+      try {
+        await deleteMessageFromTelegram(messageId, botIndex);
+      } catch (err) {
+        console.error(`Telegram deleteMessage failed for ${messageId}:`, err);
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: limit }, () => worker()));
 }
 
 /* ─── Dedicated Telegram File Channel (Avatars & Student ID Cards) ─── */

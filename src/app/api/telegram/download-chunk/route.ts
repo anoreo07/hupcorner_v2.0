@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDirectDownloadUrl, parseBotIndex } from '@/lib/telegram';
+import {
+  getDirectDownloadUrl,
+  parseBotIndex,
+  TelegramFileTooLargeError,
+  TelegramRateLimitError,
+} from '@/lib/telegram';
 
 export const runtime = 'nodejs';
+export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
@@ -16,7 +22,14 @@ export async function GET(request: NextRequest) {
     const response = await fetch(downloadUrl);
 
     if (!response.ok) {
-      return NextResponse.json({ error: 'Failed to fetch chunk from Telegram' }, { status: response.status });
+      const retryAfter = response.headers.get('retry-after');
+      return NextResponse.json(
+        { error: 'Failed to fetch chunk from Telegram' },
+        {
+          status: response.status,
+          ...(retryAfter ? { headers: { 'Retry-After': retryAfter } } : {}),
+        }
+      );
     }
 
     const headers: Record<string, string> = {
@@ -32,6 +45,15 @@ export async function GET(request: NextRequest) {
 
     return new NextResponse(response.body, { status: 200, headers });
   } catch (error: any) {
+    if (error instanceof TelegramRateLimitError) {
+      return NextResponse.json(
+        { error: error.message, retry_after: error.retryAfter },
+        { status: 429, headers: { 'Retry-After': String(error.retryAfter) } }
+      );
+    }
+    if (error instanceof TelegramFileTooLargeError) {
+      return NextResponse.json({ error: error.message, code: 'TELEGRAM_FILE_TOO_LARGE' }, { status: 413 });
+    }
     return NextResponse.json({ error: error.message || 'Chunk download failed' }, { status: 500 });
   }
 }

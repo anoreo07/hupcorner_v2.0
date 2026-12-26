@@ -8,6 +8,10 @@ import {
   getTelegramBotToken,
 } from '@/lib/telegram';
 
+export const runtime = 'nodejs';
+export const maxDuration = 60;
+export const dynamic = 'force-dynamic';
+
 const MAX_PROXY_CHUNK_SIZE = 20 * 1024 * 1024;
 
 export async function GET() {
@@ -31,13 +35,15 @@ export async function POST(request: NextRequest) {
     }
 
     const clientIp = getClientIp(Object.fromEntries(request.headers.entries()));
-    const rateLimitResult = checkRateLimit(`upload:${clientIp}`, RATE_LIMITS.UPLOAD);
+    const userKey = (token as any).id || (token as any).sub || clientIp;
+    const rateLimitResult = checkRateLimit(`upload-chunk:${userKey}`, RATE_LIMITS.UPLOAD_CHUNK);
     if (!rateLimitResult.success) {
+      const retryAfterSec = Math.max(1, Math.ceil((rateLimitResult.resetTime - Date.now()) / 1000));
       return NextResponse.json(
-        { error: rateLimitResult.message },
+        { error: rateLimitResult.message, retry_after: retryAfterSec },
         {
           status: 429,
-          headers: { 'Retry-After': Math.ceil((rateLimitResult.resetTime - Date.now()) / 1000).toString() },
+          headers: { 'Retry-After': String(retryAfterSec) },
         }
       );
     }
@@ -78,12 +84,38 @@ export async function POST(request: NextRequest) {
       method: 'POST',
       body: telegramFormData,
     });
-    const telegramData = await telegramResponse.json();
 
-    if (!telegramResponse.ok || !telegramData.ok) {
+    let telegramData: any = null;
+    try {
+      telegramData = await telegramResponse.json();
+    } catch {
+      telegramData = null;
+    }
+
+    if (!telegramResponse.ok || !telegramData?.ok) {
+      const status = telegramResponse.status >= 400 ? telegramResponse.status : 502;
+      const bodyRetryAfter = Number(telegramData?.parameters?.retry_after);
+      const headerRetryAfter = Number(telegramResponse.headers.get('retry-after'));
+      const retryAfter =
+        Number.isFinite(bodyRetryAfter) && bodyRetryAfter > 0
+          ? Math.ceil(bodyRetryAfter)
+          : Number.isFinite(headerRetryAfter) && headerRetryAfter > 0
+            ? Math.ceil(headerRetryAfter)
+            : status === 429
+              ? 10
+              : null;
+
+      const headers: Record<string, string> = {};
+      if (retryAfter !== null) {
+        headers['Retry-After'] = String(retryAfter);
+      }
+
       return NextResponse.json(
-        { error: telegramData.description || 'Telegram API error' },
-        { status: telegramResponse.status >= 400 ? telegramResponse.status : 502 }
+        {
+          error: telegramData?.description || `Telegram API error (${telegramResponse.status})`,
+          ...(retryAfter !== null ? { retry_after: retryAfter } : {}),
+        },
+        { status, headers }
       );
     }
 

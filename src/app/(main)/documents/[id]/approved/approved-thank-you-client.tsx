@@ -19,7 +19,11 @@ import { Badge } from '@/components/ui/badge';
 import { documentTypeLabels, documentTypeVariants } from '@/components/editorial/document-card';
 import { supabase } from '@/lib/supabase';
 import { useUploadModal } from '@/hooks/use-upload-modal';
-import { downloadFileParallel } from '@/utils/file-chunking';
+import {
+  downloadFileParallel,
+  downloadTelegramChunksAsBlob,
+  shouldDeferChunkedPreview,
+} from '@/utils/file-chunking';
 import { toast } from 'react-hot-toast';
 import dayjs from 'dayjs';
 
@@ -34,8 +38,10 @@ export default function ApprovedThankYouClient({
 }: ApprovedThankYouClientProps) {
   const { openModal } = useUploadModal();
   const [loadingPreview, setLoadingPreview] = useState(true);
+  const [previewProgressText, setPreviewProgressText] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [chunkedBlobUrl, setChunkedBlobUrl] = useState<string | null>(null);
+  const [manualPreviewRequested, setManualPreviewRequested] = useState(false);
   const [clientOrigin, setClientOrigin] = useState('');
   const [downloading, setDownloading] = useState(false);
 
@@ -55,6 +61,11 @@ export default function ApprovedThankYouClient({
     document.mime_type === 'application/zip' || fileNameLower.endsWith('.zip');
   const isChunkedTelegram =
     document.storage_provider === 'telegram' && Boolean(document.file_path?.startsWith('chunk:'));
+  const isDeferredLargePreview =
+    isChunkedTelegram &&
+    (isPdf || isImage) &&
+    shouldDeferChunkedPreview(document.file_path, document.file_size) &&
+    !manualPreviewRequested;
   const targetMime = isPdf
     ? 'application/pdf'
     : isImage
@@ -68,37 +79,43 @@ export default function ApprovedThankYouClient({
   useEffect(() => {
     if (!isChunkedTelegram || (!isPdf && !isImage)) {
       setChunkedBlobUrl(null);
+      setPreviewProgressText(null);
       return;
     }
 
+    if (isDeferredLargePreview) {
+      setChunkedBlobUrl(null);
+      setPreviewProgressText(null);
+      setLoadingPreview(false);
+      return;
+    }
+
+    const controller = new AbortController();
     let cancelled = false;
     let objectUrl: string | null = null;
     setLoadingPreview(true);
     setPreviewError(null);
+    setPreviewProgressText('Đang tải và ghép bản xem trước...');
 
     const loadChunkedPreview = async () => {
       try {
-        const chunks = document.file_path.substring(6).split(',').filter(Boolean);
         const botIndex = document.telegram_bot_index || 1;
-        const blobs = await Promise.all(
-          chunks.map(async (chunk, index) => {
-            const fileId = chunk.split('|')[0];
-            const res = await fetch(
-              `/api/telegram/download-chunk?fileId=${encodeURIComponent(fileId)}&botIndex=${botIndex}`
-            );
-            if (!res.ok) throw new Error(`Không thể tải phần ${index + 1}`);
-            return res.blob();
-          })
+        const merged = await downloadTelegramChunksAsBlob(
+          document.file_path,
+          targetMime,
+          botIndex,
+          (_p, msg) => {
+            if (!cancelled && msg) setPreviewProgressText(msg);
+          },
+          controller.signal
         );
         if (cancelled) return;
-        const merged = new Blob(blobs, { type: targetMime });
         objectUrl = URL.createObjectURL(merged);
         setChunkedBlobUrl(objectUrl);
       } catch (err: any) {
-        if (!cancelled) {
-          setPreviewError(err?.message || 'Không thể xem trước tệp này trên trình duyệt.');
-          setLoadingPreview(false);
-        }
+        if (cancelled || err?.name === 'AbortError') return;
+        setPreviewError(err?.message || 'Không thể xem trước tệp này trên trình duyệt.');
+        setLoadingPreview(false);
       }
     };
 
@@ -106,9 +123,19 @@ export default function ApprovedThankYouClient({
 
     return () => {
       cancelled = true;
+      controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [document.id, document.file_path, document.telegram_bot_index, isChunkedTelegram, isPdf, isImage, targetMime]);
+  }, [
+    document.id,
+    document.file_path,
+    document.telegram_bot_index,
+    isChunkedTelegram,
+    isDeferredLargePreview,
+    isPdf,
+    isImage,
+    targetMime,
+  ]);
 
   const getPreviewUrl = (): string | null => {
     if (isChunkedTelegram) {
@@ -167,10 +194,11 @@ export default function ApprovedThankYouClient({
 
   const previewUrl = getPreviewUrl();
   const isWaitingForPreviewUrl =
-    (isChunkedTelegram && (isPdf || isImage) && !chunkedBlobUrl && !previewError) ||
+    (!isDeferredLargePreview && isChunkedTelegram && (isPdf || isImage) && !chunkedBlobUrl && !previewError) ||
     (isOffice && !isDocx && !isChunkedTelegram && !clientOrigin);
   const cannotPreviewInBrowser =
-    isZipFile || Boolean(previewError) || (!isWaitingForPreviewUrl && !previewUrl);
+    !isDeferredLargePreview &&
+    (isZipFile || Boolean(previewError) || (!isWaitingForPreviewUrl && !previewUrl));
 
   const fileSize = document.file_size
     ? `${(document.file_size / (1024 * 1024)).toFixed(2)} MB`
@@ -317,7 +345,34 @@ export default function ApprovedThankYouClient({
 
             {/* Live Document Preview Container */}
             <div className="relative flex-1 bg-ink/[0.02] border-2 border-ink overflow-hidden min-h-[460px] lg:min-h-[540px] flex items-center justify-center">
-              {cannotPreviewInBrowser ? (
+              {isDeferredLargePreview ? (
+                <div className="flex flex-col items-center justify-center p-8 text-center">
+                  <FileText size={52} className="text-ink-lighter mb-4" strokeWidth={1.2} />
+                  <h3 className="font-serif text-xl font-bold text-ink mb-2">
+                    Tài liệu dung lượng lớn ({fileSize})
+                  </h3>
+                  <p className="font-sans text-body-sm text-ink-lighter max-w-md mb-6">
+                    Hệ thống tạm tắt tự động xem trước với tệp lớn hơn 25 MB để tránh giật lag trình duyệt.
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={handleDownload}
+                      disabled={downloading}
+                      className="btn-primary inline-flex items-center gap-2 text-sm py-2.5 px-5"
+                    >
+                      <Download size={15} /> Tải xuống tài liệu
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setManualPreviewRequested(true)}
+                      className="btn-secondary inline-flex items-center gap-2 text-sm py-2.5 px-5"
+                    >
+                      Vẫn tải bản xem trước
+                    </button>
+                  </div>
+                </div>
+              ) : cannotPreviewInBrowser ? (
                 <div className="flex flex-col items-center justify-center p-8 text-center">
                   <FileText size={52} className="text-ink-lighter mb-4" strokeWidth={1.2} />
                   <h3 className="font-serif text-xl font-bold text-ink mb-2">
@@ -347,10 +402,12 @@ export default function ApprovedThankYouClient({
               ) : (
                 <>
                   {(loadingPreview || isWaitingForPreviewUrl) && (
-                    <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-paper/85">
+                    <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-paper/85 px-6 text-center">
                       <div className="w-8 h-8 border-2 border-ink/10 border-t-ink animate-spin mb-3" />
                       <p className="font-mono text-meta uppercase tracking-[0.15em] text-ink-lighter">
-                        {isChunkedTelegram ? 'Đang tải và ghép bản xem trước...' : 'Đang tải bản xem trước...'}
+                        {isChunkedTelegram
+                          ? (previewProgressText || 'Đang tải và ghép bản xem trước...')
+                          : 'Đang tải bản xem trước...'}
                       </p>
                     </div>
                   )}

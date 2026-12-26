@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { buildContentDisposition, getTelegramBotToken, parseBotIndex } from '@/lib/telegram';
 
-const MAX_MERGE_CHUNKS = 50;
+export const runtime = 'nodejs';
+export const maxDuration = 60;
+export const dynamic = 'force-dynamic';
+
+const MAX_MERGE_CHUNKS = 130;
 
 export async function GET(request: NextRequest) {
   try {

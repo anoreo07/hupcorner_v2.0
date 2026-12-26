@@ -13,7 +13,11 @@ import { DocumentWithMajor, DocumentReview } from '@/types/database';
 import { InfoRow } from '@/components/editorial/info-row';
 import { StarRating } from '@/components/ui/star-rating';
 import { supabase, getDocumentReviews, submitDocumentReview } from '@/lib/supabase';
-import { downloadFileParallel } from '@/utils/file-chunking';
+import {
+  downloadFileParallel,
+  downloadTelegramChunksAsBlob,
+  shouldDeferChunkedPreview,
+} from '@/utils/file-chunking';
 import { toast } from 'react-hot-toast';
 import dayjs from 'dayjs';
 import { documentTypeLabels, documentTypeVariants } from '@/components/editorial/document-card';
@@ -38,8 +42,10 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
   const [zoom, setZoom] = useState(1);
   const [downloading, setDownloading] = useState(false);
   const [loadingPreview, setLoadingPreview] = useState(true);
+  const [previewProgressText, setPreviewProgressText] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [chunkedBlobUrl, setChunkedBlobUrl] = useState<string | null>(null);
+  const [manualPreviewRequested, setManualPreviewRequested] = useState(false);
   const [clientOrigin, setClientOrigin] = useState('');
   const [viewCount, setViewCount] = useState(document.view_count || 0);
   const [isMaximized, setIsMaximized] = useState(false);
@@ -68,6 +74,11 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
     document.mime_type === 'application/zip' || fileNameLower.endsWith('.zip');
   const isChunkedTelegram =
     document.storage_provider === 'telegram' && Boolean(document.file_path?.startsWith('chunk:'));
+  const isDeferredLargePreview =
+    isChunkedTelegram &&
+    (isPdf || isImage) &&
+    shouldDeferChunkedPreview(document.file_path, document.file_size) &&
+    !manualPreviewRequested;
   const targetMime = isPdf
     ? 'application/pdf'
     : isImage
@@ -87,6 +98,8 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
     setViewCount(document.view_count || 0);
     setZoom(1);
     setPreviewError(null);
+    setPreviewProgressText(null);
+    setManualPreviewRequested(false);
     setLoadingPreview(true);
     if (lastIncrementedId.current === document.id) return;
     lastIncrementedId.current = document.id;
@@ -111,42 +124,48 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
     });
   }, [document.id]);
 
-  // For chunked Telegram files (>4MB), merge chunks client-side via /api/telegram/download-chunk
-  // to avoid Vercel's 4.5MB serverless response payload limit during preview.
+  // For chunked Telegram files (>4MB), merge chunks client-side via bounded worker pool
+  // to avoid Vercel's 4.5MB response limit and avoid auto-downloading huge (>25MB) files on open.
   useEffect(() => {
     if (!isChunkedTelegram || (!isPdf && !isImage)) {
       setChunkedBlobUrl(null);
+      setPreviewProgressText(null);
       return;
     }
 
+    if (isDeferredLargePreview) {
+      setChunkedBlobUrl(null);
+      setPreviewProgressText(null);
+      setLoadingPreview(false);
+      return;
+    }
+
+    const controller = new AbortController();
     let cancelled = false;
     let objectUrl: string | null = null;
     setLoadingPreview(true);
     setPreviewError(null);
+    setPreviewProgressText('Đang tải và ghép tệp xem trước...');
 
     const loadChunkedPreview = async () => {
       try {
-        const chunks = document.file_path.substring(6).split(',').filter(Boolean);
         const botIndex = document.telegram_bot_index || 1;
-        const blobs = await Promise.all(
-          chunks.map(async (chunk, index) => {
-            const fileId = chunk.split('|')[0];
-            const res = await fetch(
-              `/api/telegram/download-chunk?fileId=${encodeURIComponent(fileId)}&botIndex=${botIndex}`
-            );
-            if (!res.ok) throw new Error(`Không thể tải phần ${index + 1}`);
-            return res.blob();
-          })
+        const merged = await downloadTelegramChunksAsBlob(
+          document.file_path,
+          targetMime,
+          botIndex,
+          (_p, msg) => {
+            if (!cancelled && msg) setPreviewProgressText(msg);
+          },
+          controller.signal
         );
         if (cancelled) return;
-        const merged = new Blob(blobs, { type: targetMime });
         objectUrl = URL.createObjectURL(merged);
         setChunkedBlobUrl(objectUrl);
       } catch (err: any) {
-        if (!cancelled) {
-          setPreviewError(err?.message || 'Không thể xem trước tệp này trên trình duyệt.');
-          setLoadingPreview(false);
-        }
+        if (cancelled || err?.name === 'AbortError') return;
+        setPreviewError(err?.message || 'Không thể xem trước tệp này trên trình duyệt.');
+        setLoadingPreview(false);
       }
     };
 
@@ -154,9 +173,19 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
 
     return () => {
       cancelled = true;
+      controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [document.id, document.file_path, document.telegram_bot_index, isChunkedTelegram, isPdf, isImage, targetMime]);
+  }, [
+    document.id,
+    document.file_path,
+    document.telegram_bot_index,
+    isChunkedTelegram,
+    isDeferredLargePreview,
+    isPdf,
+    isImage,
+    targetMime,
+  ]);
 
   useEffect(() => {
     if (!isLoggedIn) {
@@ -308,12 +337,13 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
   const downloadCount = document.download_count || 0;
   const previewUrl = getPreviewUrl();
   const isWaitingForPreviewUrl =
-    (isChunkedTelegram && (isPdf || isImage) && !chunkedBlobUrl && !previewError) ||
+    (!isDeferredLargePreview && isChunkedTelegram && (isPdf || isImage) && !chunkedBlobUrl && !previewError) ||
     (isOffice && !isDocx && !isChunkedTelegram && !clientOrigin);
   const cannotPreviewInBrowser =
-    isZipFile ||
-    Boolean(previewError) ||
-    (!isWaitingForPreviewUrl && !previewUrl);
+    !isDeferredLargePreview &&
+    (isZipFile ||
+      Boolean(previewError) ||
+      (!isWaitingForPreviewUrl && !previewUrl));
 
   return (
     <div className="arionear-container py-6 md:py-10">
@@ -343,7 +373,34 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
 
       {/* Preview Section */}
       <div className="relative bg-ink/[0.02] border border-ink/20 overflow-hidden min-h-[500px] md:min-h-[700px] flex items-center justify-center group mb-0">
-        {cannotPreviewInBrowser ? (
+        {isDeferredLargePreview ? (
+          <div className="flex flex-col items-center justify-center p-10 text-center">
+            <FileText size={64} className="text-ink-lighter mb-6" strokeWidth={1} />
+            <h3 className="font-serif text-heading-3 font-bold text-ink mb-3">
+              Tài liệu dung lượng lớn ({fileSize})
+            </h3>
+            <p className="text-body text-ink-lighter max-w-md mb-6">
+              Để tiết kiệm dung lượng mạng và tránh đơ trình duyệt (đặc biệt trên điện thoại), hệ thống tạm tắt tự động xem trước với tệp lớn hơn 25 MB.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <button
+                onClick={handleDownload}
+                disabled={downloading}
+                className="btn-primary inline-flex items-center gap-2"
+              >
+                <Download size={16} strokeWidth={1.5} className={downloading ? 'animate-bounce' : ''} />
+                Tải xuống ngay
+              </button>
+              <button
+                type="button"
+                onClick={() => setManualPreviewRequested(true)}
+                className="btn-secondary inline-flex items-center gap-2"
+              >
+                Vẫn tải bản xem trước
+              </button>
+            </div>
+          </div>
+        ) : cannotPreviewInBrowser ? (
           <div className="flex flex-col items-center justify-center p-10 text-center">
             <FileText size={64} className="text-ink-lighter mb-6" strokeWidth={1} />
             <h3 className="font-serif text-heading-3 font-bold text-ink mb-3">
@@ -368,10 +425,12 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
         ) : (
           <>
             {(loadingPreview || isWaitingForPreviewUrl) && (
-              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-paper/80">
+              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-paper/80 px-6 text-center">
                 <div className="w-8 h-8 border-2 border-ink/10 border-t-ink animate-spin mb-4" />
                 <p className="font-mono text-meta uppercase tracking-[0.15em] text-ink-lighter">
-                  {isChunkedTelegram ? 'Đang tải và ghép tệp xem trước...' : 'Đang tải...'}
+                  {isChunkedTelegram
+                    ? (previewProgressText || 'Đang tải và ghép tệp xem trước...')
+                    : 'Đang tải...'}
                 </p>
               </div>
             )}

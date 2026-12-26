@@ -3,6 +3,7 @@ import { getAuthToken } from '@/lib/auth-token';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { isAdminRole, isValidUuid } from '@/lib/auth-helpers';
 import { createUserNotification } from '@/lib/notifications';
+import { checkRateLimit, getClientIp, RATE_LIMITS } from '@/utils/rate-limiter';
 import { z } from 'zod';
 
 const uploadSchema = z.object({
@@ -32,6 +33,17 @@ export async function POST(req: NextRequest) {
     const token = await getAuthToken(req);
     if (!token) {
       return NextResponse.json({ error: 'Bạn cần đăng nhập để tải lên tài liệu' }, { status: 401 });
+    }
+
+    const clientIp = getClientIp(Object.fromEntries(req.headers.entries()));
+    const limiterKey = `doc-upload:${(token as any).id || (token as any).sub || clientIp}`;
+    const rateLimitResult = checkRateLimit(limiterKey, RATE_LIMITS.UPLOAD);
+    if (!rateLimitResult.success) {
+      const retryAfterSec = Math.max(1, Math.ceil((rateLimitResult.resetTime - Date.now()) / 1000));
+      return NextResponse.json(
+        { error: 'Bạn đã đăng quá nhiều tài liệu liên tục. Vui lòng thử lại sau ít phút.' },
+        { status: 429, headers: { 'Retry-After': String(retryAfterSec) } }
+      );
     }
 
     const json = await req.json();

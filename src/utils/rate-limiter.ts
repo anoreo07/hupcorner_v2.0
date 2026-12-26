@@ -1,6 +1,8 @@
 export const RATE_LIMITS = {
   UPLOAD: { windowMs: 15 * 60 * 1000, max: 50 },
-  DOWNLOAD: { windowMs: 15 * 60 * 1000, max: 200 },
+  // Each 4MB chunk calls /api/telegram/upload-proxy once (500MB = 125 chunks)
+  UPLOAD_CHUNK: { windowMs: 15 * 60 * 1000, max: 400 },
+  DOWNLOAD: { windowMs: 15 * 60 * 1000, max: 600 },
   SEARCH: { windowMs: 1 * 60 * 1000, max: 60 },
 } as const;
 
