@@ -1,11 +1,14 @@
 import {
   convertLunar2Solar,
+  convertSolar2Lunar,
   formatSolarIso,
   getCanChiYear,
   jdFromDate,
   VIETNAM_TZ_OFFSET,
 } from './lunar';
+import { getVietnameseZodiacKey, getZodiacSpriteName } from './sprites';
 import type {
+  EventScene,
   ResolvedSeasonalEvent,
   SeasonalEventConfig,
   SeasonalEventKey,
@@ -244,14 +247,87 @@ export function buildResolvedPayload(
   options?: { isPreview?: boolean; displayYearOverride?: number }
 ): ResolvedSeasonalEvent {
   const vn = getVietnamDateParts(now);
+  const lunarToday = convertSolar2Lunar(vn.day, vn.month, vn.year, VIETNAM_TZ_OFFSET);
   const window = findMatchingWindow(event, now) ?? getPrimaryDisplayWindow(event, now);
   const displayYear =
     options?.displayYearOverride ??
     window?.displayYear ??
     (event.event_key === 'new_year' && vn.month === 12 ? vn.year + 1 : vn.year);
 
+  // Determine zodiac lunar year: from 23 tháng Chạp (lunar 12/23+) onward, use the upcoming lunar year!
+  const effectiveLunarYear =
+    lunarToday.month === 12 && lunarToday.day >= 23
+      ? lunarToday.year + 1
+      : event.calendar_type === 'LUNAR' && window?.displayYear
+      ? window.displayYear
+      : lunarToday.year;
+
+  const zodiacKey = event.scene?.useZodiacActor
+    ? getVietnameseZodiacKey(effectiveLunarYear)
+    : undefined;
+
+  let resolvedScene: EventScene | undefined;
+  let fireworksActiveToday = false;
+  let showDec31Countdown = false;
+
+  if (event.scene) {
+    const isFullMoonMidAutumn = lunarToday.month === 8 && lunarToday.day === 15;
+    const isKitchenGodDay = lunarToday.month === 12 && lunarToday.day === 23;
+
+    const props = event.scene.props.map((p) => ({
+      ...p,
+      glow: p.glow || Boolean(p.glowOnFullMoon && isFullMoonMidAutumn),
+    }));
+
+    const actors = [...event.scene.actors];
+
+    if (event.scene.useZodiacActor) {
+      actors.unshift({
+        sprite: getZodiacSpriteName(effectiveLunarYear),
+        motion: 'walk',
+        count: 1,
+        draggable: true,
+        speed: 0.52,
+      });
+    }
+
+    if (event.scene.addGoldfishOnKitchenGodDay && isKitchenGodDay) {
+      actors.push({
+        sprite: 'goldfish',
+        motion: 'fly',
+        count: 1,
+        draggable: true,
+        speed: 0.45,
+      });
+    }
+
+    resolvedScene = {
+      ...event.scene,
+      props,
+      actors,
+      emptyMascot:
+        event.scene.useZodiacActor
+          ? getZodiacSpriteName(effectiveLunarYear)
+          : event.scene.emptyMascot,
+    };
+
+    if (event.scene.fireworks) {
+      fireworksActiveToday = event.scene.fireworks.dates.some(
+        (d) => d.month === vn.month && d.day === vn.day
+      );
+    }
+
+    if (event.scene.countdownOnDec31) {
+      showDec31Countdown = vn.month === 12 && vn.day === 31;
+    }
+  }
+
   return {
     event,
+    resolvedScene,
+    fireworksActiveToday,
+    showDec31Countdown,
+    zodiacKey,
     resolvedTickerMessages: (event.ticker_messages || []).map((msg) =>
       interpolateEventText(msg, event.event_key, displayYear)
     ),

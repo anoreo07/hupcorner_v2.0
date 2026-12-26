@@ -222,11 +222,29 @@
   .seasonal-twinkle {
     animation: seasonal-twinkle 2.8s ease-in-out infinite;
   }
+  /* 1 native pixel bounce (3px at x3 scale) using discrete steps(), zero smooth rotation */
+  @keyframes seasonal-pixel-bounce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-3px); }
+  }
+  .seasonal-pixel-bounce {
+    animation: seasonal-pixel-bounce 0.42s steps(2, end) infinite;
+  }
+  @keyframes seasonal-pixel-steam {
+    0% { transform: translateY(0); opacity: 0.75; }
+    50% { transform: translateY(-3px); opacity: 0.5; }
+    100% { transform: translateY(-6px); opacity: 0; }
+  }
+  .seasonal-pixel-steam {
+    animation: seasonal-pixel-steam 1.35s steps(3, end) infinite;
+  }
   @media (prefers-reduced-motion: reduce) {
     .news-ticker-inner {
       animation: none !important;
     }
-    .seasonal-motion {
+    .seasonal-motion,
+    .seasonal-pixel-bounce,
+    .seasonal-pixel-steam {
       animation: none !important;
       transition: none !important;
     }

@@ -31,6 +31,7 @@ import { isPharmacyOrAdmin } from '@/lib/auth-helpers';
 import { resolveAvatarSrc } from '@/components/ui/avatar-preview-modal';
 import { AnimatedLogo } from './animated-logo';
 import { SeasonalLogo } from '@/components/seasonal/seasonal-logo';
+import { SeasonalTopbarStage } from '@/components/seasonal/seasonal-topbar-stage';
 import {
   SeasonalHeaderGarland,
   SeasonalTickerSnowCap,
@@ -136,9 +137,12 @@ export function Header({ onMenuToggle }: HeaderProps) {
   const { data: session, status } = useSession();
   const { openModal } = useUploadModal();
   const { bgUpload, resetBackgroundUpload } = useBackgroundUpload();
-  const { active: seasonalActive, rawActive: seasonalRawActive, effectsDisabled, toggleEffectsDisabled } = useSeasonal();
+  const { active: seasonalActive, rawActive: seasonalRawActive, effectsDisabled, shouldAnimate, toggleEffectsDisabled } = useSeasonal();
   const dropdownRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const leftRef = useRef<HTMLDivElement>(null);
+  const rightRef = useRef<HTMLDivElement>(null);
 
   const user = session?.user as any;
   const isLoggedIn = status === 'authenticated' && user;
@@ -224,9 +228,9 @@ export function Header({ onMenuToggle }: HeaderProps) {
   return (
     <header className="sticky top-0 z-50 border-b border-ink bg-paper">
       <SeasonalAdminPreviewBanner />
-      <div className="flex items-center justify-between h-16 md:h-20 px-4 md:px-8 lg:px-12">
+      <div ref={barRef} className="relative flex items-center justify-between h-16 md:h-20 px-4 md:px-8 lg:px-12">
         {/* Left: hamburger + logo */}
-        <div className="flex items-center gap-4">
+        <div ref={leftRef} className="relative z-20 flex items-center gap-4">
           <button
             type="button"
             onClick={onMenuToggle}
@@ -242,8 +246,11 @@ export function Header({ onMenuToggle }: HeaderProps) {
           </Link>
         </div>
 
+        {/* Pixel seasonal stage strictly within measured gap between logo & right actions */}
+        <SeasonalTopbarStage barRef={barRef} leftRef={leftRef} rightRef={rightRef} />
+
         {/* Right: minimized upload progress + borderless upload icon + notification bell + profile button */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div ref={rightRef} className="relative z-20 flex items-center gap-2 sm:gap-3">
           {/* Minimized background upload progress bar on top bar */}
           {bgUpload.active && bgUpload.minimized && (
             <div className="hidden md:flex items-center gap-2.5 border border-ink bg-paper-light px-3 py-1.5 max-w-[260px] lg:max-w-[320px]">
@@ -599,7 +606,10 @@ export function Header({ onMenuToggle }: HeaderProps) {
       {/* News ticker */}
       <div className="news-ticker border-t border-ink/10 relative">
         <SeasonalTickerSnowCap />
-        <div className="news-ticker-inner">
+        <div
+          className="news-ticker-inner"
+          style={seasonalActive && !shouldAnimate ? { animationPlayState: 'paused' } : undefined}
+        >
           {(() => {
             const defaultItems = [
               'KHO TÀNG TRI THỨC HỌC THUẬT DÀNH CHO SINH VIÊN HUP',

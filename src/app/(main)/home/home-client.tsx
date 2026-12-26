@@ -4,7 +4,12 @@ import { useEffect, useState } from 'react';
 import { DocumentWithMajor, Major, TopUploader } from '@/types/database';
 import { DocumentCard } from '@/components/editorial/document-card';
 import { resolveAvatarSrc } from '@/components/ui/avatar-preview-modal';
-import { SeasonalClockTopBorder, SeasonalClockGreeting } from '@/components/seasonal/seasonal-clock-decor';
+import {
+  SeasonalClockTopBorder,
+  SeasonalClockCornerSprite,
+  SeasonalClockGreeting,
+} from '@/components/seasonal/seasonal-clock-decor';
+import { SeasonalHeroFireworks } from '@/components/seasonal/seasonal-hero-fireworks';
 import Link from 'next/link';
 import { ArrowRight, FileText, Trophy, Award, Bell, Clock, X } from 'lucide-react';
 
@@ -70,8 +75,9 @@ export default function HomePageClient({
         </div>
       )}
       {/* HERO SECTION — white bg */}
-      <section className="border-b border-ink">
-        <div className="arionear-container py-10 md:py-16">
+      <section className="border-b border-ink relative overflow-hidden">
+        <SeasonalHeroFireworks />
+        <div className="arionear-container py-10 md:py-16 relative z-10">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 lg:gap-24">
             {/* Left: text */}
             <div className="max-w-xl">
@@ -98,7 +104,8 @@ export default function HomePageClient({
             {/* Right: Vietnam clock */}
             <div className="card p-8 self-start relative">
               <SeasonalClockTopBorder />
-              <div className="flex items-center gap-2 mb-1">
+              <SeasonalClockCornerSprite />
+              <div className="flex items-center gap-2 mb-1 pr-8">
                 <span className="w-2 h-2 rounded-full bg-red inline-block" />
                 <span className="label-red">ĐỒNG HỒ &bull; GIỜ VIỆT NAM</span>
               </div>

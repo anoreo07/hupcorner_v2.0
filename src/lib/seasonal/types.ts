@@ -16,6 +16,68 @@ export type SeasonalGlobalMode = 'AUTO' | 'MANUAL' | 'OFF';
 export type SeasonalCalendarType = 'SOLAR' | 'LUNAR';
 export type SeasonalEventStatus = 'ACTIVE' | 'UPCOMING' | 'ENDED' | 'DISABLED';
 
+export type ScenePropAnchor = 'left' | 'center' | 'right';
+export type SceneActorMotion = 'walk' | 'hop' | 'fly' | 'sideways' | 'drift';
+
+export interface SceneProp {
+  sprite: string;
+  anchor: ScenePropAnchor;
+  scale: 2 | 3;
+  hideOnMobile?: boolean;
+  flagpole?: boolean;
+  pixelSteam?: boolean;
+  glow?: boolean;
+  glowOnFullMoon?: boolean;
+}
+
+export interface SceneActor {
+  sprite: string;
+  motion: SceneActorMotion;
+  count: number;
+  draggable: boolean;
+  speed?: number;
+  /** Optional trailing sprites moving together as one linked convoy (e.g. reindeer -> sled -> santa) */
+  convoy?: string[];
+  /** Keep clear of center/left flagpole zone for solemn national holidays */
+  avoidFlagZone?: ScenePropAnchor;
+}
+
+export interface SceneFallingConfig {
+  kind: 'snow' | 'blossoms' | 'confetti-pixel' | 'sprite-sparse';
+  sprites?: string[];
+  density: number;
+  opacity?: number;
+}
+
+export interface SceneFireworksConfig {
+  colors: string[];
+  /** Specific solar dates (VN time) when hero fireworks run */
+  dates: Array<{ month: number; day: number }>;
+}
+
+export interface SceneLogoAccent {
+  sprite: string;
+  kind: 'santa-hat' | 'beside-pixel' | 'beside-vector';
+}
+
+export interface EventScene {
+  props: SceneProp[];
+  actors: SceneActor[];
+  garland?: string[];
+  garlandStyle?: 'sprites' | 'bulbs-with-sprites' | 'pennant-vn' | 'hibiscus-pennant';
+  tickerSeparator?: 'default' | 'snowflake-gold';
+  falling?: SceneFallingConfig;
+  fireworks?: SceneFireworksConfig;
+  cardCorner?: string;
+  logoAccent?: SceneLogoAccent;
+  clockSnow?: boolean;
+  countdownOnDec31?: boolean;
+  emptyMascot?: string;
+  /** Dynamic lunar flags resolved by resolver (zero event-name checks in components) */
+  useZodiacActor?: boolean;
+  addGoldfishOnKitchenGodDay?: boolean;
+}
+
 export const decorConfigSchema = z.object({
   logoAccessory: z.boolean().default(true),
   particles: z.boolean().default(true),
@@ -53,6 +115,7 @@ export interface SeasonalEventConfig {
   greeting: string;
   accent_color: string;
   decor_config: SeasonalDecorConfig;
+  scene?: EventScene;
   lunar_override_start: string | null; // YYYY-MM-DD optional override for current cycle
   lunar_override_end: string | null;   // YYYY-MM-DD optional override for current cycle
   updated_by?: string | null;
@@ -68,6 +131,10 @@ export interface SeasonalGlobalSettings {
 
 export interface ResolvedSeasonalEvent {
   event: SeasonalEventConfig;
+  resolvedScene?: EventScene;
+  fireworksActiveToday?: boolean;
+  showDec31Countdown?: boolean;
+  zodiacKey?: string;
   resolvedTickerMessages: string[];
   resolvedGreeting: string;
   vnYear: number;

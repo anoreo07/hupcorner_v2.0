@@ -3,7 +3,8 @@
 import React, { createContext, useContext, useEffect, useState, useMemo, useCallback } from 'react';
 import { usePathname } from 'next/navigation';
 import { DEFAULT_SEASONAL_EVENTS } from '@/lib/seasonal/presets';
-import { resolveActiveEvent } from '@/lib/seasonal/resolver';
+import { buildResolvedPayload, resolveActiveEvent } from '@/lib/seasonal/resolver';
+import { SEASONAL_EVENT_KEYS } from '@/lib/seasonal/types';
 import type { ResolvedSeasonalEvent, SeasonalEventKey } from '@/lib/seasonal/types';
 
 export const EFFECTS_DISABLED_STORAGE_KEY = 'hup_corner_seasonal_disabled';
@@ -32,6 +33,14 @@ const SeasonalContext = createContext<SeasonalContextValue>({
   toggleEffectsDisabled: () => {},
   exitPreview: () => {},
 });
+
+function parseDevPreviewDate(rawDate: string | null): Date {
+  if (rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+    const parsed = new Date(`${rawDate}T12:00:00+07:00`);
+    if (!Number.isNaN(parsed.getTime())) return parsed;
+  }
+  return new Date();
+}
 
 export function SeasonalProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -64,6 +73,29 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loadSeasonal = useCallback(async () => {
+    // 0. Dev-only URL preview: ?event=<id>&date=YYYY-MM-DD (strictly disabled in production builds)
+    if (process.env.NODE_ENV === 'development' && typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const devEvent = params.get('event');
+      const devDate = params.get('date');
+
+      if (devEvent || devDate) {
+        const refDate = parseDevPreviewDate(devDate);
+        if (devEvent && (SEASONAL_EVENT_KEYS as readonly string[]).includes(devEvent)) {
+          const preset = DEFAULT_SEASONAL_EVENTS.find((e) => e.event_key === devEvent);
+          if (preset) {
+            setRawActive(buildResolvedPayload(preset, refDate, { isPreview: true }));
+            return;
+          }
+        }
+        if (devDate) {
+          const resolved = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, refDate);
+          setRawActive(resolved ? { ...resolved, isPreview: true } : null);
+          return;
+        }
+      }
+    }
+
     // 1. Check if Admin requested a private preview (validated strictly via /api/admin/events/preview)
     let previewKey: SeasonalEventKey | null = null;
     try {
@@ -134,10 +166,20 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
     try {
       sessionStorage.removeItem(ADMIN_PREVIEW_STORAGE_KEY);
     } catch {}
+    if (process.env.NODE_ENV === 'development' && typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('event') || url.searchParams.has('date')) {
+        url.searchParams.delete('event');
+        url.searchParams.delete('date');
+        window.history.replaceState({}, '', url.toString());
+      }
+    }
     loadSeasonal();
   }, [loadSeasonal]);
 
-  const active = isDecorAllowedRoute && !effectsDisabled ? rawActive : null;
+  // Keep active event (and static props) visible even when "Tắt hiệu ứng" or reduced-motion is enabled.
+  // Motion, actors, falling particles, and fireworks are strictly gated by `shouldAnimate`.
+  const active = isDecorAllowedRoute ? rawActive : null;
   const shouldAnimate = Boolean(active && !reducedMotion && !effectsDisabled);
   const isPreview = Boolean(rawActive?.isPreview);
 

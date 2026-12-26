@@ -8,6 +8,7 @@ import {
   getEventStatus,
   interpolateEventText,
 } from '../src/lib/seasonal/resolver';
+import { getVietnameseZodiacKey } from '../src/lib/seasonal/sprites';
 
 test('Lunar calendar: Tết 2007 theo giờ Việt Nam (GMT+7) là 17/02/2007 (khác Trung Quốc 18/02/2007)', () => {
   const tet2007VN = convertLunar2Solar(1, 1, 2007, 0, 7);
@@ -114,4 +115,67 @@ test('Global modes (OFF / MANUAL) and text interpolation', () => {
   const status = getEventStatus(summerEvent, dec24);
   assert.equal(status.status, 'UPCOMING');
   assert.ok((status.daysUntilStart ?? 0) > 100);
+});
+
+test('Pixel Event Scene selection & special dates (Section 8.2)', () => {
+  // 27/12 -> Giáng Sinh
+  const dec27 = new Date('2026-12-27T05:00:00Z');
+  assert.equal(resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, dec27)?.event.event_key, 'christmas');
+
+  // 28/12 và 03/01 -> Tết Dương lịch; 31/12 có countdown & pháo hoa
+  const dec28 = new Date('2026-12-28T05:00:00Z');
+  const dec31 = new Date('2026-12-31T05:00:00Z');
+  const jan03 = new Date('2027-01-03T05:00:00Z');
+  assert.equal(resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, dec28)?.event.event_key, 'new_year');
+  const resDec31 = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, dec31);
+  assert.equal(resDec31?.event.event_key, 'new_year');
+  assert.equal(resDec31?.showDec31Countdown, true);
+  assert.equal(resDec31?.fireworksActiveToday, true);
+  assert.equal(resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, jan03)?.event.event_key, 'new_year');
+
+  // 04/01/2027 -> Mùa Đông Hà Nội
+  const jan04 = new Date('2027-01-04T05:00:00Z');
+  assert.equal(resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, jan04)?.event.event_key, 'winter');
+
+  // 06/02/2027 (mùng 1 Tết) -> Tết Nguyên Đán, con giáp mui
+  assert.equal(getVietnameseZodiacKey(2027), 'mui');
+  const feb06_2027 = new Date('2027-02-06T05:00:00Z');
+  const resTet2027 = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, feb06_2027);
+  assert.equal(resTet2027?.event.event_key, 'lunar_new_year');
+  assert.equal(resTet2027?.zodiacKey, 'mui');
+  assert.ok(resTet2027?.resolvedScene?.actors.some((a) => a.sprite === 'zodiac-mui'));
+
+  // 23 tháng Chạp (30/01/2027) -> đã dùng con giáp năm mới (mui) + có cá chép goldfish
+  const kitchenGod2027 = convertLunar2Solar(23, 12, 2026, 0, 7);
+  const resKitchen = resolveActiveEvent(
+    DEFAULT_SEASONAL_EVENTS,
+    'AUTO',
+    null,
+    new Date(`${formatSolarIso(kitchenGod2027)}T05:00:00Z`)
+  );
+  assert.equal(resKitchen?.event.event_key, 'lunar_new_year');
+  assert.equal(resKitchen?.zodiacKey, 'mui');
+  assert.ok(resKitchen?.resolvedScene?.actors.some((a) => a.sprite === 'goldfish'));
+
+  // 02/09 -> Quốc khánh (pháo hoa ngày 2/9)
+  const sep02 = new Date('2026-09-02T05:00:00Z');
+  const resNat = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, sep02);
+  assert.equal(resNat?.event.event_key, 'national_day');
+  assert.equal(resNat?.fireworksActiveToday, true);
+
+  // 30/04 -> sự kiện 30/4 (pháo hoa ngày 30/4)
+  const apr30 = new Date('2026-04-30T05:00:00Z');
+  const resReun = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, apr30);
+  assert.equal(resReun?.event.event_key, 'reunification');
+  assert.equal(resReun?.fireworksActiveToday, true);
+
+  // 20/06 -> Mùa Hè
+  const jun20 = new Date('2026-06-20T05:00:00Z');
+  assert.equal(resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, jun20)?.event.event_key, 'summer');
+
+  // Rằm tháng 8 âm lịch 2027 (15/09/2027) -> Trung Thu, full-moon có glow
+  const midAutumnFullMoon = new Date('2027-09-15T05:00:00Z');
+  const resMid = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, midAutumnFullMoon);
+  assert.equal(resMid?.event.event_key, 'mid_autumn');
+  assert.ok(resMid?.resolvedScene?.props.some((p) => p.sprite === 'full-moon' && p.glow === true));
 });

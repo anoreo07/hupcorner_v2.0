@@ -49,6 +49,7 @@ function normalizeEventRow(row: any, fallback: SeasonalEventConfig): SeasonalEve
       ? row.accent_color
       : fallback.accent_color,
     decor_config: parsedDecor.success ? parsedDecor.data : fallback.decor_config,
+    scene: fallback.scene ? structuredClone(fallback.scene) : undefined,
     lunar_override_start: typeof row.lunar_override_start === 'string' ? row.lunar_override_start.slice(0, 10) : null,
     lunar_override_end: typeof row.lunar_override_end === 'string' ? row.lunar_override_end.slice(0, 10) : null,
     updated_by: typeof row.updated_by === 'string' ? row.updated_by : null,

@@ -15,21 +15,18 @@ export function SeasonalOverlay() {
 
   if (!active) return null;
 
-  const { event, vnYear, vnDateIso } = active;
+  const { event, vnYear, resolvedScene } = active;
   const decor = event.decor_config;
+  const falling = resolvedScene?.falling;
 
   return (
     <>
-      {/* Canvas particles (only when animations allowed & particles enabled) */}
-      {shouldAnimate && decor.particles && (
-        <LazySeasonalCanvas
-          eventKey={event.event_key}
-          decor={decor}
-          vnDateIso={vnDateIso}
-        />
+      {/* Canvas falling particles (only when animations allowed & event defines falling particles) */}
+      {shouldAnimate && decor.particles && falling && (
+        <LazySeasonalCanvas falling={falling} decor={decor} />
       )}
 
-      {/* Subtle screen-edge frost mist for Hanoi winter */}
+      {/* Subtle screen-edge frost mist */}
       {decor.screenFrost && (
         <div
           aria-hidden="true"
@@ -40,12 +37,9 @@ export function SeasonalOverlay() {
         />
       )}
 
-      {/* Interactive Lunar New Year lucky envelope */}
-      {event.event_key === 'lunar_new_year' && decor.luckyEnvelope && (
-        <SeasonalLuckyEnvelope
-          wishes={decor.luckyWishes}
-          vnYear={vnYear}
-        />
+      {/* Interactive lucky envelope (100% driven by decor_config.luckyEnvelope) */}
+      {decor.luckyEnvelope && (
+        <SeasonalLuckyEnvelope wishes={decor.luckyWishes} vnYear={vnYear} />
       )}
     </>
   );
