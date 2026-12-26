@@ -140,6 +140,16 @@ export interface SiteReviewWithReplies {
   replies: FeedbackReply[];
 }
 
+export interface DocumentReview {
+  id: string;
+  document_id: string;
+  rating: number;
+  content: string;
+  user_name: string | null;
+  is_anonymous: boolean;
+  created_at: string;
+}
+
 export interface TopUploader {
   user_id: string | null;
   name: string;

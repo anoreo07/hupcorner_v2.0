@@ -9,10 +9,10 @@ import {
   Maximize2, X, Verified, Bookmark, Share2, ChevronRight, LogIn,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { DocumentWithMajor } from '@/types/database';
+import { DocumentWithMajor, DocumentReview } from '@/types/database';
 import { InfoRow } from '@/components/editorial/info-row';
 import { StarRating } from '@/components/ui/star-rating';
-import { supabase, getDocumentReviews, submitSiteReview } from '@/lib/supabase';
+import { supabase, getDocumentReviews, submitDocumentReview } from '@/lib/supabase';
 import { downloadFileParallel } from '@/utils/file-chunking';
 import { toast } from 'react-hot-toast';
 import dayjs from 'dayjs';
@@ -47,7 +47,7 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
   const [feedbackRating, setFeedbackRating] = useState(0);
   const [feedbackText, setFeedbackText] = useState('');
   const [submittingFeedback, setSubmittingFeedback] = useState(false);
-  const [documentReviews, setDocumentReviews] = useState<any[]>([]);
+  const [documentReviews, setDocumentReviews] = useState<DocumentReview[]>([]);
   const [showLoginPopup, setShowLoginPopup] = useState(false);
   const [loginAction, setLoginAction] = useState('');
   const lastIncrementedId = useRef<string | null>(null);
@@ -175,7 +175,7 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
 
   const loadReviews = async () => {
     try {
-      const reviews = await getDocumentReviews(document.title);
+      const reviews = await getDocumentReviews(document.id);
       setDocumentReviews(reviews);
     } catch {
       // silent
@@ -287,12 +287,10 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
     if (!feedbackRating) { toast.error('Vui lòng chọn số sao'); return; }
     setSubmittingFeedback(true);
     try {
-      await submitSiteReview({
+      await submitDocumentReview(document.id, {
         rating: feedbackRating,
-        title: `Đánh giá: ${document.title}`,
-        content: feedbackText.trim() || 'Không có nhận xét',
+        content: feedbackText.trim(),
         is_anonymous: true,
-        is_document_review: true,
       });
       toast.success('Cảm ơn bạn đã đánh giá!');
       setFeedbackRating(0);

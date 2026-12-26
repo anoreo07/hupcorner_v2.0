@@ -7,6 +7,7 @@ import type {
   Subject,
   Notification,
   SiteReviewWithReplies,
+  DocumentReview,
   TopUploader,
 } from '@/types/database';
 
@@ -300,19 +301,12 @@ export async function getSiteReviews(): Promise<SiteReviewWithReplies[]> {
   return (await res.json()) as SiteReviewWithReplies[];
 }
 
-export async function getDocumentReviews(documentTitle: string): Promise<SiteReviewWithReplies[]> {
-  const res = await fetch(`/api/feedback?documentTitle=${encodeURIComponent(documentTitle)}`, { cache: 'no-store' });
-  if (!res.ok) return [];
-  return (await res.json()) as SiteReviewWithReplies[];
-}
-
 export async function submitSiteReview(review: {
   rating: number;
   title: string;
   content: string;
   user_name?: string;
   is_anonymous: boolean;
-  is_document_review?: boolean;
 }) {
   const res = await fetch('/api/feedback', {
     method: 'POST',
@@ -324,6 +318,35 @@ export async function submitSiteReview(review: {
     throw new Error(data.error || 'Gửi đánh giá thất bại');
   }
   return data;
+}
+
+export async function getDocumentReviews(documentId: string): Promise<DocumentReview[]> {
+  const res = await fetch(`/api/documents/${encodeURIComponent(documentId)}/reviews`, {
+    cache: 'no-store',
+  });
+  if (!res.ok) return [];
+  return (await res.json()) as DocumentReview[];
+}
+
+export async function submitDocumentReview(
+  documentId: string,
+  review: {
+    rating: number;
+    content?: string;
+    user_name?: string;
+    is_anonymous?: boolean;
+  }
+): Promise<DocumentReview> {
+  const res = await fetch(`/api/documents/${encodeURIComponent(documentId)}/reviews`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(review),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || 'Gửi đánh giá tài liệu thất bại');
+  }
+  return data as DocumentReview;
 }
 
 export async function getDocumentById(id: string): Promise<DocumentWithMajor | null> {
