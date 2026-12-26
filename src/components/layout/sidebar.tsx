@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { cn } from '@/lib/utils';
 import { isPharmacyOrAdmin } from '@/lib/auth-helpers';
-import { Home, BookOpen, GraduationCap, FileText, Video, MessageCircle, Star, X, Sparkles } from 'lucide-react';
+import { Home, BookOpen, GraduationCap, FileText, Video, MessageCircle, Star, X, Sparkles, Bot } from 'lucide-react';
 import { useSeasonal } from '@/components/seasonal/seasonal-context';
 import toast from 'react-hot-toast';
 
@@ -20,6 +20,7 @@ const sidebarItems = [
   { href: '/subjects', label: 'Môn học', icon: GraduationCap },
   { href: '/exam-prep', label: 'Ôn thi', icon: FileText },
   { href: '/video-lectures', label: 'Bài giảng', icon: Video, requiredRole: 'PHARMACY_STUDENT' },
+  { href: '/policy-assistant', label: 'Hỏi đáp quy chế', icon: Bot, badge: 'AI' },
   { href: '/forum', label: 'Diễn đàn', icon: MessageCircle },
   { href: '/feedback', label: 'Đánh giá', icon: Star },
 ];
@@ -82,7 +83,12 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                 )}
               >
                 <Icon size={18} className={active ? 'text-red' : ''} />
-                {item.label}
+                <span className="flex-1">{item.label}</span>
+                {'badge' in item && item.badge && (
+                  <span className="font-mono text-[9px] uppercase tracking-wider px-1.5 py-0.5 border border-red text-red bg-red/5 leading-none">
+                    {item.badge}
+                  </span>
+                )}
               </Link>
             );
           })}
