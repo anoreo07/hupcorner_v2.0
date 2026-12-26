@@ -3,6 +3,10 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/auth-options';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import {
+  uploadToTelegramFileChannel,
+  deleteFromTelegramFileChannel,
+} from '@/lib/telegram';
+import {
   AVATAR_COOLDOWN_DAYS,
   AVATAR_COOLDOWN_MS,
   isValidUuid,
@@ -96,41 +100,28 @@ export async function POST(request: Request) {
       }
     }
 
-    const bucketName = 'avatars';
-    const { data: bucket } = await supabase.storage.getBucket(bucketName);
-    if (!bucket) {
-      const { error: bucketError } = await supabase.storage.createBucket(bucketName, {
-        public: true,
-        allowedMimeTypes: Object.keys(ALLOWED_MIME_TO_EXT),
-        fileSizeLimit: 5 * 1024 * 1024,
-      });
-      if (bucketError && !String(bucketError.message).toLowerCase().includes('already exists')) {
-        return NextResponse.json({ error: 'Không thể khởi tạo bộ nhớ ảnh' }, { status: 500 });
-      }
-    }
-
-    const filePath = `${userId}/avatar.${safeExt}`;
+    const fileName = `avatar-${userId}.${safeExt}`;
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
-    const { error: uploadError } = await supabase.storage
-      .from(bucketName)
-      .upload(filePath, buffer, {
-        upsert: true,
-        contentType: file.type,
-        cacheControl: '3600',
-      });
-
-    if (uploadError) {
-      return NextResponse.json({ error: uploadError.message || 'Tải ảnh lên thất bại' }, { status: 500 });
+    let uploaded: { fileId: string; messageId: number | null; fileRef: string; mimeType: string };
+    try {
+      uploaded = await uploadToTelegramFileChannel(
+        buffer,
+        fileName,
+        file.type,
+        `avatar:${userId}`
+      );
+    } catch (uploadErr: any) {
+      console.error('Telegram avatar upload error:', uploadErr);
+      return NextResponse.json(
+        { error: uploadErr?.message || 'Tải ảnh lên thất bại' },
+        { status: 500 }
+      );
     }
 
-    const { data: urlData } = supabase.storage
-      .from(bucketName)
-      .getPublicUrl(filePath);
-
     const nowIso = new Date().toISOString();
-    const publicUrl = `${urlData.publicUrl}?v=${Date.now()}`;
+    const publicUrl = `/api/avatar?fileId=${encodeURIComponent(uploaded.fileId)}&mimeType=${encodeURIComponent(file.type)}&v=${Date.now()}`;
 
     const updatePayload: Record<string, any> = {
       avatar_url: publicUrl,
@@ -149,6 +140,9 @@ export async function POST(request: Request) {
       .single();
 
     if (userError) {
+      if (uploaded.messageId) {
+        await deleteFromTelegramFileChannel(uploaded.messageId);
+      }
       return NextResponse.json({ error: userError.message || 'Không thể lưu ảnh đại diện' }, { status: 500 });
     }
 

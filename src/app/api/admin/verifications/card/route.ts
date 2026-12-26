@@ -3,6 +3,12 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/auth-options';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { isAdminRole } from '@/lib/auth-helpers';
+import {
+  downloadFromTelegramFileChannel,
+  isValidTelegramFileId,
+} from '@/lib/telegram';
+
+export const dynamic = 'force-dynamic';
 
 const EXT_TO_MIME: Record<string, string> = {
   jpg: 'image/jpeg',
@@ -20,9 +26,33 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const rawPath = (searchParams.get('path') || '').trim();
+    const tgFile = (searchParams.get('tgFile') || '').trim();
+    const rawExt = (searchParams.get('ext') || 'jpg').trim().toLowerCase();
 
-    // Prevent path traversal; only allow `<uuid>/card-<digits>.<ext>`
+    // New primary storage: dedicated Telegram File Channel (`tgfile:<fileId>|<msgId>:<ext>`)
+    if (tgFile) {
+      const cleanFileId = tgFile.split('|')[0].trim();
+      if (!isValidTelegramFileId(cleanFileId)) {
+        return NextResponse.json({ error: 'Invalid Telegram card file ID' }, { status: 400 });
+      }
+
+      const { buffer } = await downloadFromTelegramFileChannel(cleanFileId);
+      const contentType = EXT_TO_MIME[rawExt] || 'image/jpeg';
+
+      return new NextResponse(new Uint8Array(buffer), {
+        status: 200,
+        headers: {
+          'Content-Type': contentType,
+          'Content-Length': buffer.length.toString(),
+          'Content-Disposition': 'inline',
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'private, max-age=300',
+        },
+      });
+    }
+
+    // Legacy fallback: cards previously stored in Supabase Storage `student-cards` bucket
+    const rawPath = (searchParams.get('path') || '').trim();
     if (
       !rawPath ||
       rawPath.includes('..') ||
@@ -48,6 +78,7 @@ export async function GET(request: NextRequest) {
       headers: {
         'Content-Type': contentType,
         'Content-Length': buffer.length.toString(),
+        'Content-Disposition': 'inline',
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'private, max-age=300',
       },

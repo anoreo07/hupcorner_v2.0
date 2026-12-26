@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { createUserNotification } from '@/lib/notifications';
+import {
+  uploadToTelegramFileChannel,
+  deleteFromTelegramFileChannel,
+} from '@/lib/telegram';
 
 const ALLOWED_CARD_MIME_TO_EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -175,38 +179,28 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Không thể tạo tài khoản' }, { status: 500 });
     }
 
-    // Upload student ID card & insert verification record
+    // Upload student ID card to dedicated Telegram file channel & insert verification record
     if (wantsVerification) {
       const supabase = getSupabaseAdmin();
       let storedCardRef: string | null = verCardUrl;
+      let uploadedMessageId: number | null = null;
 
       if (verCardFile) {
-        const bucketName = 'student-cards';
-        const { data: bucket } = await supabase.storage.getBucket(bucketName);
-        if (!bucket) {
-          const { error: bucketError } = await supabase.storage.createBucket(bucketName, {
-            public: false,
-            allowedMimeTypes: Object.keys(ALLOWED_CARD_MIME_TO_EXT),
-            fileSizeLimit: MAX_CARD_FILE_SIZE,
-          });
-          if (bucketError && !String(bucketError.message).toLowerCase().includes('already exists')) {
-            console.error('Create student-cards bucket error:', bucketError);
-          }
-        }
-
         const safeExt = ALLOWED_CARD_MIME_TO_EXT[verCardFile.type] || 'jpg';
-        const storagePath = `${user.id}/card-${Date.now()}.${safeExt}`;
+        const fileName = `student-card-${user.id}-${Date.now()}.${safeExt}`;
         const fileBuffer = Buffer.from(await verCardFile.arrayBuffer());
 
-        const { error: uploadError } = await supabase.storage
-          .from(bucketName)
-          .upload(storagePath, fileBuffer, {
-            upsert: true,
-            contentType: verCardFile.type,
-          });
-
-        if (uploadError) {
-          console.error('Upload student card error:', uploadError);
+        try {
+          const uploaded = await uploadToTelegramFileChannel(
+            fileBuffer,
+            fileName,
+            verCardFile.type,
+            `student-card:${user.id}:${verStudentId}`
+          );
+          uploadedMessageId = uploaded.messageId;
+          storedCardRef = `tgfile:${uploaded.fileRef}:${safeExt}`;
+        } catch (uploadErr) {
+          console.error('Upload student card to Telegram error:', uploadErr);
           // Roll back created user so user can retry cleanly without hitting 409
           await db().delete().eq('id', user.id);
           return NextResponse.json(
@@ -214,8 +208,6 @@ export async function POST(request: Request) {
             { status: 500 }
           );
         }
-
-        storedCardRef = `storage:${storagePath}`;
       }
 
       const { error: verError } = await (supabase.from('student_verifications') as any).insert({
@@ -227,6 +219,9 @@ export async function POST(request: Request) {
 
       if (verError) {
         console.error('Student verification insert error during registration:', verError);
+        if (uploadedMessageId) {
+          await deleteFromTelegramFileChannel(uploadedMessageId);
+        }
       } else {
         await createUserNotification({
           userId: user.id,

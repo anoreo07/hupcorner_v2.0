@@ -274,3 +274,111 @@ export async function deleteMessageFromTelegram(messageId: number, botIndex: num
   const data = await res.json();
   return Boolean(data.ok);
 }
+
+/* ─── Dedicated Telegram File Channel (Avatars & Student ID Cards) ─── */
+
+export function getTelegramFileBotConfig(): { botToken: string; chatId: string } {
+  const botToken = process.env.TELEGRAM_FILE_BOT_TOKEN?.trim();
+  const chatId = process.env.TELEGRAM_FILE_CHANNEL_ID?.trim();
+  if (!botToken || !chatId) {
+    throw new Error('TELEGRAM_FILE_BOT_TOKEN hoặc TELEGRAM_FILE_CHANNEL_ID chưa được cấu hình');
+  }
+  return { botToken, chatId };
+}
+
+export function isValidTelegramFileId(fileId: string): boolean {
+  return /^[A-Za-z0-9_-]{10,200}$/.test(fileId);
+}
+
+export async function uploadToTelegramFileChannel(
+  buffer: Buffer,
+  fileName: string,
+  mimeType: string,
+  caption?: string
+): Promise<{
+  fileId: string;
+  messageId: number | null;
+  fileRef: string;
+  mimeType: string;
+}> {
+  const { botToken, chatId } = getTelegramFileBotConfig();
+
+  const formData = new FormData();
+  const blob = new Blob([new Uint8Array(buffer)], { type: mimeType });
+  // Send as document so Telegram preserves original image quality without compression
+  formData.append('document', blob, fileName);
+  formData.append('chat_id', chatId);
+  if (caption) formData.append('caption', caption.slice(0, 1000));
+
+  const res = await fetch(`https://api.telegram.org/bot${botToken}/sendDocument`, {
+    method: 'POST',
+    body: formData,
+  });
+  const data = await res.json();
+  if (!data.ok) {
+    throw new Error(data.description || 'Tải tệp lên Telegram thất bại');
+  }
+
+  const media = extractTelegramMediaInfo(data.result);
+  if (!media?.file_id) {
+    throw new Error('Phản hồi tải tệp từ Telegram không hợp lệ');
+  }
+
+  const messageId =
+    typeof data.result?.message_id === 'number' ? data.result.message_id : null;
+  const fileRef = messageId ? `${media.file_id}|${messageId}` : media.file_id;
+
+  return {
+    fileId: media.file_id,
+    messageId,
+    fileRef,
+    mimeType: media.mime_type || mimeType,
+  };
+}
+
+export async function downloadFromTelegramFileChannel(
+  rawFileRef: string
+): Promise<{ buffer: Buffer; telegramFilePath: string }> {
+  const { botToken } = getTelegramFileBotConfig();
+  const cleanFileId = rawFileRef.split('|')[0].trim();
+
+  if (!isValidTelegramFileId(cleanFileId)) {
+    throw new Error('Telegram fileId không hợp lệ');
+  }
+
+  const infoUrl = `https://api.telegram.org/bot${botToken}/getFile?file_id=${encodeURIComponent(cleanFileId)}`;
+  const infoRes = await fetch(infoUrl, { cache: 'no-store' });
+  const infoData = await infoRes.json();
+
+  if (!infoData.ok || !infoData.result?.file_path) {
+    if (String(infoData.description || '').toLowerCase().includes('file is too big')) {
+      throw new TelegramFileTooLargeError(cleanFileId);
+    }
+    throw new Error(infoData.description || 'Không thể lấy thông tin tệp từ Telegram');
+  }
+
+  const telegramFilePath = String(infoData.result.file_path);
+  const downloadUrl = `https://api.telegram.org/file/bot${botToken}/${telegramFilePath}`;
+  const fileRes = await fetch(downloadUrl, { cache: 'no-store' });
+  if (!fileRes.ok) {
+    throw new Error(`Không thể tải tệp từ Telegram: ${fileRes.statusText}`);
+  }
+
+  const buffer = Buffer.from(await fileRes.arrayBuffer());
+  return { buffer, telegramFilePath };
+}
+
+export async function deleteFromTelegramFileChannel(messageId: number): Promise<boolean> {
+  try {
+    const { botToken, chatId } = getTelegramFileBotConfig();
+    const res = await fetch(`https://api.telegram.org/bot${botToken}/deleteMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, message_id: messageId }),
+    });
+    const data = await res.json();
+    return Boolean(data.ok);
+  } catch {
+    return false;
+  }
+}

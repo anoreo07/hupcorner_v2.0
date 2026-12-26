@@ -22,6 +22,15 @@ import dayjs from 'dayjs';
 
 function resolveStudentCardUrl(raw?: string | null): string | null {
   if (!raw) return null;
+  if (raw.startsWith('tgfile:')) {
+    // Format: tgfile:<fileId>|<messageId>:<ext> (or tgfile:<fileId>:<ext>)
+    const payload = raw.slice('tgfile:'.length);
+    const lastColon = payload.lastIndexOf(':');
+    const fileRef = lastColon > 0 ? payload.slice(0, lastColon) : payload;
+    const ext = lastColon > 0 ? payload.slice(lastColon + 1) : 'jpg';
+    const fileId = fileRef.split('|')[0];
+    return `/api/admin/verifications/card?tgFile=${encodeURIComponent(fileId)}&ext=${encodeURIComponent(ext)}`;
+  }
   if (raw.startsWith('storage:')) {
     const path = raw.slice('storage:'.length);
     return `/api/admin/verifications/card?path=${encodeURIComponent(path)}`;
