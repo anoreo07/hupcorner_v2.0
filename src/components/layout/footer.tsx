@@ -28,6 +28,7 @@ export function Footer() {
           <div>
             <h4 className="font-mono text-meta uppercase tracking-[0.15em] text-ink mb-5">Liên kết</h4>
             <div className="space-y-3">
+              <Link href="/about" className="block text-body-sm text-ink-lighter hover:text-ink transition-colors duration-200">Về chúng tôi</Link>
               <Link href="/feedback" className="block text-body-sm text-ink-lighter hover:text-ink transition-colors duration-200">Góp ý</Link>
               <Link href="/privacy" className="block text-body-sm text-ink-lighter hover:text-ink transition-colors duration-200">Chính sách bảo mật</Link>
               <Link href="/data-deletion" className="block text-body-sm text-ink-lighter hover:text-ink transition-colors duration-200">Xóa dữ liệu người dùng</Link>
