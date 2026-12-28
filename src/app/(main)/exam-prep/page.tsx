@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { getSubjects, getDocumentsBySubject } from '@/lib/supabase';
 import { Subject, DocumentWithMajor } from '@/types/database';
 import { DocumentCard } from '@/components/editorial/document-card';
+import { Pagination } from '@/components/ui/pagination';
 import {
   BookOpen,
   HelpCircle,
@@ -25,15 +26,20 @@ type TabType = 'outlines' | 'quiz' | 'flashcards';
 type CreditFilter = 'all' | '1-2' | '3' | '4+';
 type SortMode = 'name' | 'code';
 
+const SUBJECTS_PER_PAGE = 18;
+const OUTLINES_PER_PAGE = 12;
+
 export default function ExamPrepPage() {
   const [activeTab, setActiveTab] = useState<TabType>('outlines');
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [creditFilter, setCreditFilter] = useState<CreditFilter>('all');
   const [sortMode, setSortMode] = useState<SortMode>('name');
+  const [subjectPage, setSubjectPage] = useState(1);
   const [selectedSubject, setSelectedSubject] = useState<Subject | null>(null);
   const [outlines, setOutlines] = useState<DocumentWithMajor[]>([]);
   const [outlineSearch, setOutlineSearch] = useState('');
+  const [outlinePage, setOutlinePage] = useState(1);
   const [loadingSubjects, setLoadingSubjects] = useState(true);
   const [loadingOutlines, setLoadingOutlines] = useState(false);
 
@@ -76,6 +82,14 @@ export default function ExamPrepPage() {
       );
   }, [subjects, searchQuery, creditFilter, sortMode]);
 
+  useEffect(() => {
+    setSubjectPage(1);
+  }, [searchQuery, creditFilter, sortMode]);
+
+  useEffect(() => {
+    setOutlinePage(1);
+  }, [selectedSubject, outlineSearch]);
+
   const filteredOutlines = useMemo(() => {
     const q = outlineSearch.trim().toLowerCase();
     if (!q) return outlines;
@@ -86,6 +100,30 @@ export default function ExamPrepPage() {
         (doc.description || '').toLowerCase().includes(q)
     );
   }, [outlines, outlineSearch]);
+
+  const totalSubjectPages = Math.max(1, Math.ceil(filteredSubjects.length / SUBJECTS_PER_PAGE));
+  const safeSubjectPage = Math.min(subjectPage, totalSubjectPages);
+  const paginatedSubjects = useMemo(() => {
+    const start = (safeSubjectPage - 1) * SUBJECTS_PER_PAGE;
+    return filteredSubjects.slice(start, start + SUBJECTS_PER_PAGE);
+  }, [filteredSubjects, safeSubjectPage]);
+
+  const totalOutlinePages = Math.max(1, Math.ceil(filteredOutlines.length / OUTLINES_PER_PAGE));
+  const safeOutlinePage = Math.min(outlinePage, totalOutlinePages);
+  const paginatedOutlines = useMemo(() => {
+    const start = (safeOutlinePage - 1) * OUTLINES_PER_PAGE;
+    return filteredOutlines.slice(start, start + OUTLINES_PER_PAGE);
+  }, [filteredOutlines, safeOutlinePage]);
+
+  const handleSubjectPageChange = (page: number) => {
+    setSubjectPage(page);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOutlinePageChange = (page: number) => {
+    setOutlinePage(page);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
     <div className="arionear-container py-6 md:py-10">
@@ -256,6 +294,9 @@ export default function ExamPrepPage() {
                       </div>
                       <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink-lighter">
                         Hiển thị <strong className="text-ink">{filteredSubjects.length}</strong> / {subjects.length} môn học
+                        {totalSubjectPages > 1 && (
+                          <span> &bull; Trang {safeSubjectPage}/{totalSubjectPages}</span>
+                        )}
                       </p>
                     </div>
                   </div>
@@ -272,40 +313,52 @@ export default function ExamPrepPage() {
                       ))}
                     </div>
                   ) : filteredSubjects.length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                      {filteredSubjects.map((subject) => (
-                        <button
-                          key={subject.id}
-                          type="button"
-                          onClick={() => setSelectedSubject(subject)}
-                          className="group border border-ink bg-paper p-5 text-left transition-all duration-150 hover:border-red hover:shadow-[5px_5px_0px_0px_#111] hover:-translate-x-[2px] hover:-translate-y-[2px] flex flex-col justify-between gap-4"
-                        >
-                          <div>
-                            <div className="flex items-center justify-between gap-2 mb-3">
-                              <span className="font-mono text-[11px] uppercase tracking-[0.12em] px-2 py-0.5 border border-ink/25 bg-paper-light text-ink font-medium">
-                                {subject.code}
+                    <>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                        {paginatedSubjects.map((subject) => (
+                          <button
+                            key={subject.id}
+                            type="button"
+                            onClick={() => setSelectedSubject(subject)}
+                            className="group border border-ink bg-paper p-5 text-left transition-all duration-150 hover:border-red hover:shadow-[5px_5px_0px_0px_#111] hover:-translate-x-[2px] hover:-translate-y-[2px] flex flex-col justify-between gap-4"
+                          >
+                            <div>
+                              <div className="flex items-center justify-between gap-2 mb-3">
+                                <span className="font-mono text-[11px] uppercase tracking-[0.12em] px-2 py-0.5 border border-ink/25 bg-paper-light text-ink font-medium">
+                                  {subject.code}
+                                </span>
+                                <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-ink-lighter">
+                                  {subject.credits} tín chỉ
+                                </span>
+                              </div>
+                              <h3 className="font-serif text-heading-4 font-bold text-ink leading-snug group-hover:text-red transition-colors">
+                                {subject.name}
+                              </h3>
+                            </div>
+
+                            <div className="pt-3 border-t border-ink/15 flex items-center justify-between gap-2 text-ink-lighter">
+                              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.1em]">
+                                <Clock size={12} />
+                                LT {subject.theory_hours}h &bull; TH {subject.practice_hours}h
                               </span>
-                              <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-ink-lighter">
-                                {subject.credits} tín chỉ
+                              <span className="inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.1em] text-ink group-hover:text-red transition-colors">
+                                Đề cương <ChevronRight size={14} />
                               </span>
                             </div>
-                            <h3 className="font-serif text-heading-4 font-bold text-ink leading-snug group-hover:text-red transition-colors">
-                              {subject.name}
-                            </h3>
-                          </div>
+                          </button>
+                        ))}
+                      </div>
 
-                          <div className="pt-3 border-t border-ink/15 flex items-center justify-between gap-2 text-ink-lighter">
-                            <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.1em]">
-                              <Clock size={12} />
-                              LT {subject.theory_hours}h &bull; TH {subject.practice_hours}h
-                            </span>
-                            <span className="inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.1em] text-ink group-hover:text-red transition-colors">
-                              Đề cương <ChevronRight size={14} />
-                            </span>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
+                      {totalSubjectPages > 1 && (
+                        <div className="pt-6">
+                          <Pagination
+                            currentPage={safeSubjectPage}
+                            totalPages={totalSubjectPages}
+                            onPageChange={handleSubjectPageChange}
+                          />
+                        </div>
+                      )}
+                    </>
                   ) : (
                     <div className="border-2 border-dashed border-ink/30 bg-paper-light p-12 text-center">
                       <BookOpen size={36} strokeWidth={1.5} className="mx-auto text-ink-lighter/50 mb-3" />
@@ -395,11 +448,23 @@ export default function ExamPrepPage() {
                       <div className="w-8 h-8 border-2 border-ink/10 border-t-ink rounded-full animate-spin" />
                     </div>
                   ) : filteredOutlines.length > 0 ? (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      {filteredOutlines.map((doc, i) => (
-                        <DocumentCard key={doc.id} doc={doc} index={i} />
-                      ))}
-                    </div>
+                    <>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {paginatedOutlines.map((doc, i) => (
+                          <DocumentCard key={doc.id} doc={doc} index={i} />
+                        ))}
+                      </div>
+
+                      {totalOutlinePages > 1 && (
+                        <div className="pt-6">
+                          <Pagination
+                            currentPage={safeOutlinePage}
+                            totalPages={totalOutlinePages}
+                            onPageChange={handleOutlinePageChange}
+                          />
+                        </div>
+                      )}
+                    </>
                   ) : (
                     <div className="border border-ink bg-paper p-12 text-center">
                       <FileText size={38} strokeWidth={1.4} className="mx-auto text-ink-lighter/40 mb-3" />
