@@ -480,8 +480,7 @@ export default function SubjectDetailClient({ subject, documents }: SubjectDetai
                 <div className="border-2 border-red bg-red/5 p-4 flex items-start gap-3">
                   <AlertTriangle size={18} className="text-red shrink-0 mt-0.5" />
                   <p className="font-sans text-body-sm text-ink">
-                    Bảng <code className="font-mono text-xs">course_reviews</code> chưa được khởi tạo trên Supabase. Hãy chạy file migration{' '}
-                    <code className="font-mono text-xs">supabase/migrations/20261226000001_course_reviews.sql</code> để lưu và hiển thị đánh giá.
+                    Tính năng đánh giá môn học hiện đang được cập nhật. Bạn vui lòng quay lại sau nhé.
                   </p>
                 </div>
               )}

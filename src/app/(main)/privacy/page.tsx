@@ -103,9 +103,9 @@ export default function PrivacyPolicyPage() {
                 Thông tin thu thập từ tài khoản của bạn <strong>chỉ được sử dụng</strong> cho các mục đích trực tiếp vận hành tính năng của HUP Corner:
               </p>
               <ul className="space-y-2.5 text-body text-ink-light list-disc pl-5">
-                <li>Xác thực danh tính và duy trì phiên đăng nhập an toàn (qua cookie phiên mã hóa).</li>
-                <li>Hiển thị hồ sơ người dùng (tên hiển thị, username, ảnh đại diện) khi bạn tham gia diễn đàn, đóng góp tài liệu hoặc đánh giá.</li>
-                <li>Lưu trữ các tài liệu bạn đã đánh dấu (bookmarks), lịch sử tải xuống và trạng thái tài khoản cá nhân.</li>
+                <li>Xác thực danh tính và duy trì phiên đăng nhập an toàn (qua phiên đăng nhập được mã hóa).</li>
+                <li>Hiển thị hồ sơ người dùng (tên hiển thị, tên đăng nhập, ảnh đại diện) khi bạn tham gia diễn đàn, đóng góp tài liệu hoặc đánh giá.</li>
+                <li>Lưu trữ các tài liệu bạn đã đánh dấu, lịch sử tải xuống và trạng thái tài khoản cá nhân.</li>
                 <li>Hỗ trợ người dùng và xử lý các yêu cầu liên quan đến tài khoản khi bạn liên hệ.</li>
               </ul>
             </div>
@@ -129,7 +129,7 @@ export default function PrivacyPolicyPage() {
                   <strong>HUP Corner cam kết không bán, không cho thuê, không trao đổi và không chia sẻ dữ liệu cá nhân của người dùng cho bất kỳ bên thứ ba nào</strong> vì mục đích thương mại, quảng cáo hay tiếp thị.
                 </p>
                 <p className="text-body-sm text-ink-lighter leading-relaxed">
-                  Dữ liệu chỉ được lưu trữ trên hạ tầng cơ sở dữ liệu bảo mật phục vụ trực tiếp cho việc vận hành website (Vercel, Supabase) và chỉ được cung cấp trong trường hợp có yêu cầu bắt buộc từ cơ quan pháp luật có thẩm quyền.
+                  Dữ liệu chỉ được lưu trữ trên hạ tầng máy chủ bảo mật phục vụ trực tiếp cho việc vận hành website và chỉ được cung cấp trong trường hợp có yêu cầu bắt buộc từ cơ quan pháp luật có thẩm quyền.
                 </p>
               </div>
             </div>
@@ -181,13 +181,13 @@ export default function PrivacyPolicyPage() {
                 </p>
                 <ul className="space-y-2 list-disc pl-5">
                   <li>
-                    <strong>Gửi nội dung tới AI:</strong> Câu hỏi của bạn được gửi tới các mô hình Google Gemini / Gemma để tạo câu trả lời có trích dẫn. Theo điều khoản gói miễn phí của Google, nội dung gửi qua API có thể được Google sử dụng để cải tiến sản phẩm và có thể có nhân sự rà soát.
+                    <strong>Gửi nội dung tới AI:</strong> Câu hỏi của bạn được gửi tới dịch vụ AI của Google để tạo câu trả lời có trích dẫn. Theo điều khoản gói miễn phí của Google, nội dung câu hỏi gửi đi có thể được Google sử dụng để cải tiến sản phẩm và có thể có nhân sự rà soát.
                   </li>
                   <li>
-                    <strong>Che thông tin cá nhân trước khi gửi:</strong> Hệ thống tự động che mã sinh viên, email, số điện thoại, CCCD/CMND và số tài khoản ngân hàng trước khi gọi API Google và trước khi ghi nhật ký; đồng thời <strong>không</strong> gửi tên, email hay mã tài khoản của bạn sang Google. Tuy nhiên, bạn không nên chủ động nhập dữ liệu cá nhân nhạy cảm vào khung chat.
+                    <strong>Che thông tin cá nhân trước khi gửi:</strong> Hệ thống tự động che mã sinh viên, email, số điện thoại, CCCD/CMND và số tài khoản ngân hàng trước khi gửi tới Google và trước khi lưu lịch sử; đồng thời <strong>không</strong> gửi tên, email hay mã tài khoản của bạn sang Google. Tuy nhiên, bạn không nên chủ động nhập dữ liệu cá nhân nhạy cảm vào khung chat.
                   </li>
                   <li>
-                    <strong>Nhật ký &amp; thời hạn lưu trữ:</strong> Hệ thống lưu câu hỏi đã che, danh sách đoạn văn bản được trích dẫn, tên model, thời gian phản hồi, số token và kết quả kiểm chứng trong tối đa <strong>30 ngày</strong> rồi tự động xóa. Hệ thống <strong>không lưu địa chỉ IP dạng thô</strong> (chỉ dùng giá trị băm HMAC để chống lạm dụng lượt khách).
+                    <strong>Nhật ký &amp; thời hạn lưu trữ:</strong> Hệ thống lưu câu hỏi đã che, danh sách đoạn văn bản được trích dẫn, thời gian phản hồi và kết quả kiểm chứng trong tối đa <strong>30 ngày</strong> rồi tự động xóa. Hệ thống <strong>không lưu địa chỉ mạng gốc của bạn</strong> (chỉ dùng mã hóa một chiều để chống lạm dụng lượt hỏi miễn phí).
                   </li>
                   <li>
                     <strong>Quyền kiểm soát của bạn:</strong> Bạn có thể xóa toàn bộ lịch sử trò chuyện của mình bất kỳ lúc nào bằng nút xóa lịch sử trong hộp thoại chat. Tính năng chỉ dành cho người dùng từ <strong>18 tuổi trở lên</strong> và câu trả lời chỉ mang tính tham khảo.

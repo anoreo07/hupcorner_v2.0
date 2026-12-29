@@ -151,7 +151,7 @@ export default function AdminDashboardPage() {
   };
 
   const handleReject = async (id: string) => {
-    if (!confirm('Từ chối tài liệu này? Tệp trên Telegram sẽ bị xoá.')) return;
+    if (!confirm('Từ chối tài liệu này? Tệp đính kèm sẽ bị xoá khỏi hệ thống lưu trữ.')) return;
     setActionId(id);
     try {
       const res = await fetch('/api/documents/reject', {
@@ -221,7 +221,7 @@ export default function AdminDashboardPage() {
     <AdminShell
       eyebrow="KIỂM DUYỆT NỘI DUNG"
       title="Kiểm duyệt tài liệu"
-      description="Xem trước, chỉnh sửa metadata, phê duyệt hoặc từ chối tài liệu do sinh viên đóng góp."
+      description="Xem trước, chỉnh sửa thông tin, phê duyệt hoặc từ chối tài liệu do sinh viên đóng góp."
       actions={
         <>
           <button

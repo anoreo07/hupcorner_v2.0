@@ -506,7 +506,7 @@ export function UploadModal() {
       return;
     }
     if (!isValidYoutubeUrl(videoUrl)) {
-      setVideoError('Link YouTube không hợp lệ. VD: https://www.youtube.com/watch?v=...');
+      setVideoError('Đường dẫn YouTube không hợp lệ. VD: https://www.youtube.com/watch?v=...');
       return;
     }
 
@@ -594,7 +594,7 @@ export function UploadModal() {
             <p className="font-serif font-bold text-ink text-sm">Hướng dẫn đăng bài giảng</p>
             <ol className="font-sans text-body-sm text-ink-lighter list-decimal list-inside space-y-1">
               <li>Tìm video bài giảng trên YouTube</li>
-              <li>Sao chép đường dẫn (URL) từ thanh địa chỉ</li>
+              <li>Sao chép đường dẫn từ thanh địa chỉ</li>
               <li>Điền thông tin bài giảng vào form bên dưới</li>
               <li>Nhấn "Đăng bài giảng" để chia sẻ với cộng đồng</li>
             </ol>

@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import {
-  Bot,
   BookMarked,
   Scale,
   Award,
@@ -12,6 +11,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { PolicyChatPanel } from '@/components/chatbot/policy-chat-panel';
+import { ChatbotAvatarIcon } from '@/components/chatbot/chatbot-avatar-icon';
 
 type PolicyTopic = 'all' | 'academic' | 'exam' | 'scholarship' | 'procedure';
 
@@ -84,7 +84,7 @@ export default function PolicyAssistantPage() {
               Hỏi đáp <span className="italic text-red">quy chế</span> nhà trường
             </h1>
             <span className="hidden sm:inline font-mono text-xs uppercase tracking-[0.12em] px-2 py-0.5 border border-ink/30 bg-paper-light text-ink-lighter">
-              RAG có trích dẫn nguồn gốc
+              Trả lời kèm trích dẫn gốc
             </span>
           </div>
           <span className="hidden xl:inline font-mono text-xs uppercase tracking-[0.12em] text-red">
@@ -130,9 +130,7 @@ export default function PolicyAssistantPage() {
         <aside className="hidden lg:flex lg:flex-col gap-4 min-w-0">
           <div className="border-2 border-ink bg-paper shadow-[5px_5px_0px_0px_#111] p-4 space-y-3">
             <div className="flex items-center gap-2.5 pb-2.5 border-b border-ink/20">
-              <div className="w-9 h-9 border border-ink bg-ink text-paper flex items-center justify-center shrink-0">
-                <Bot size={18} strokeWidth={1.7} />
-              </div>
+              <ChatbotAvatarIcon size={36} className="border border-ink bg-paper" />
               <div className="min-w-0">
                 <p className="font-mono text-xs uppercase tracking-[0.12em] text-red">
                   PHẠM VI HỖ TRỢ

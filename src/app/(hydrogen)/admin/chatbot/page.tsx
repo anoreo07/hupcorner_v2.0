@@ -18,10 +18,10 @@ import {
   Eye,
   Scale,
   BarChart3,
-  Bot,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { ChatbotAskResponse } from '@/lib/chatbot/types';
+import { ChatbotAvatarIcon } from '@/components/chatbot/chatbot-avatar-icon';
 
 type AdminTab = 'overview' | 'ocr' | 'conflicts' | 'test';
 
@@ -83,7 +83,7 @@ export default function AdminChatbotPage() {
         setDocuments(dj.documents || []);
       }
     } catch {
-      toast.error('Không thể tải dữ liệu quản trị chatbot');
+      toast.error('Không thể tải dữ liệu quản trị Trợ lý AI');
     } finally {
       setLoading(false);
     }
@@ -119,11 +119,11 @@ export default function AdminChatbotPage() {
       body: JSON.stringify({ enabled: next }),
     });
     if (res.ok) {
-      toast.success(next ? 'Đã BẬT Chatbot Quy chế AI' : 'Đã TẮT Chatbot Quy chế AI ngay lập tức');
+      toast.success(next ? 'Đã BẬT Trợ lý AI Quy chế' : 'Đã TẮT Trợ lý AI Quy chế ngay lập tức');
       loadAll();
     } else {
       const j = await res.json().catch(() => ({}));
-      toast.error(j.error || 'Không thể đổi trạng thái (kiểm tra migration DB)');
+      toast.error(j.error || 'Không thể đổi trạng thái (kiểm tra cấu hình cơ sở dữ liệu)');
     }
   };
 
@@ -138,7 +138,7 @@ export default function AdminChatbotPage() {
       body: JSON.stringify({ publish_new_version_summary: publishSummary.trim() }),
     });
     if (res.ok) {
-      toast.success('Đã xuất bản phiên bản corpus mới');
+      toast.success('Đã xuất bản phiên bản kho văn bản mới');
       setPublishSummary('');
       loadAll();
     } else {
@@ -147,14 +147,14 @@ export default function AdminChatbotPage() {
   };
 
   const handleRollback = async (version: number) => {
-    if (!confirm(`Quay lại phiên bản corpus v${version}?`)) return;
+    if (!confirm(`Quay lại phiên bản kho văn bản v${version}?`)) return;
     const res = await fetch('/api/admin/chatbot/overview', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ rollback_to_version: version }),
     });
     if (res.ok) {
-      toast.success(`Đã quay lại phiên bản corpus v${version}`);
+      toast.success(`Đã quay lại phiên bản kho văn bản v${version}`);
       loadAll();
     } else {
       toast.error('Không thể quay lại phiên bản này');
@@ -201,7 +201,7 @@ export default function AdminChatbotPage() {
         newStatus === 'approved'
           ? 'Đã duyệt đoạn văn bản!'
           : newStatus === 'superseded'
-            ? 'Đã đánh dấu thay thế (superseded)'
+            ? 'Đã đánh dấu hết hiệu lực'
             : 'Đã lưu chỉnh sửa'
       );
       setEditingChunk(null);
@@ -294,9 +294,9 @@ export default function AdminChatbotPage() {
 
   return (
     <AdminShell
-      title="Trợ lý AI Quy chế (RAG)"
-      eyebrow="KIỂM DUYỆT TRI THỨC & HẠN MỨC GOOGLE"
-      description="Quản lý kho văn bản quy định HUP, duyệt OCR song song ảnh gốc, theo dõi hạn mức Gemini/Gemma, ghi chú mâu thuẫn và công tắc bật/tắt tức thì."
+      title="Trợ lý AI Quy chế"
+      eyebrow="KIỂM DUYỆT VĂN BẢN & HẠN MỨC AI"
+      description="Quản lý kho văn bản quy định HUP, đối chiếu bản chụp song song ảnh gốc, theo dõi hạn mức AI, ghi chú khác biệt văn bản và công tắc bật/tắt tức thì."
       actions={
         <div className="flex flex-wrap items-center gap-2.5">
           <button
@@ -319,7 +319,7 @@ export default function AdminChatbotPage() {
             }`}
           >
             <Power size={14} />
-            {enabled ? 'Tắt Chatbot ngay' : 'Bật Chatbot'}
+            {enabled ? 'Tắt Trợ lý AI ngay' : 'Bật Trợ lý AI'}
           </button>
         </div>
       }
@@ -329,9 +329,7 @@ export default function AdminChatbotPage() {
         <div className="mb-6 border-2 border-red bg-red/5 p-4 flex items-start gap-3">
           <AlertTriangle size={18} className="text-red shrink-0 mt-0.5" />
           <p className="text-body-sm text-ink">
-            Các bảng RAG Chatbot chưa được tạo trên Supabase. Hãy chạy file migration{' '}
-            <code className="font-mono text-xs">supabase/migrations/20261229000001_rag_chatbot.sql</code> rồi nạp dữ liệu bằng{' '}
-            <code className="font-mono text-xs">node scripts/chatbot/sync-corpus-to-db.mjs</code>.
+            Dữ liệu Trợ lý AI Quy chế chưa được khởi tạo trên cơ sở dữ liệu. Vui lòng hoàn tất bước khởi tạo bảng dữ liệu và nạp kho văn bản trước khi sử dụng.
           </p>
         </div>
       )}
@@ -358,9 +356,9 @@ export default function AdminChatbotPage() {
         {(
           [
             { id: 'overview', label: 'Tổng quan & Hạn mức', icon: BarChart3 },
-            { id: 'ocr', label: 'Văn bản & Duyệt OCR', icon: FileText },
+            { id: 'ocr', label: 'Văn bản & Duyệt bản chụp', icon: FileText },
             { id: 'conflicts', label: 'Ghi chú mâu thuẫn', icon: Scale },
-            { id: 'test', label: 'Hỏi thử (Admin)', icon: Bot },
+            { id: 'test', label: 'Hỏi thử (Admin)', icon: ChatbotAvatarIcon },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -394,7 +392,7 @@ export default function AdminChatbotPage() {
                 {enabled ? 'ĐANG BẬT' : 'ĐANG TẮT'}
               </p>
               <p className="font-mono text-[10px] text-ink-lighter mt-1">
-                Corpus v{overview.config.active_corpus_version}
+                Kho văn bản v{overview.config.active_corpus_version}
               </p>
             </div>
             <div className="border border-ink bg-paper p-4">
@@ -413,7 +411,7 @@ export default function AdminChatbotPage() {
               <p className="font-serif text-2xl font-bold text-ink mt-1">{overview.metrics.not_found_rate}%</p>
             </div>
             <div className="border border-ink bg-paper p-4">
-              <p className="font-mono text-[10px] uppercase text-ink-lighter">Tỷ lệ ý bị bỏ (Verifier)</p>
+              <p className="font-mono text-[10px] uppercase text-ink-lighter">Tỷ lệ ý bị loại khi kiểm chứng</p>
               <p className="font-serif text-2xl font-bold text-red mt-1">{overview.metrics.dropped_claim_rate}%</p>
             </div>
           </div>
@@ -422,7 +420,7 @@ export default function AdminChatbotPage() {
           <div className="border-2 border-ink bg-paper">
             <div className="px-5 py-3.5 border-b border-ink bg-paper-light flex items-center justify-between">
               <h2 className="font-serif font-bold text-lg text-ink">
-                Hạn mức Model Google (Ngày giờ Thái Bình Dương: {overview.pacific_date})
+                Hạn mức AI trong ngày (Múi giờ Thái Bình Dương: {overview.pacific_date})
               </h2>
               <span className="font-mono text-[10px] uppercase text-ink-lighter">Tự dừng ở 90%</span>
             </div>
@@ -430,11 +428,11 @@ export default function AdminChatbotPage() {
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-ink/20 bg-paper-light font-mono text-[10px] uppercase text-ink-lighter">
                   <tr>
-                    <th className="px-4 py-2.5">Model ID</th>
-                    <th className="px-4 py-2.5">RPD (Ngày)</th>
-                    <th className="px-4 py-2.5">RPM (Phút)</th>
-                    <th className="px-4 py-2.5">TPM (Phút)</th>
-                    <th className="px-4 py-2.5">Trạng thái mạch</th>
+                    <th className="px-4 py-2.5">Mô hình AI</th>
+                    <th className="px-4 py-2.5">Lượt / Ngày</th>
+                    <th className="px-4 py-2.5">Lượt / Phút</th>
+                    <th className="px-4 py-2.5">Lưu lượng / Phút</th>
+                    <th className="px-4 py-2.5">Trạng thái</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ink/15">
@@ -483,7 +481,7 @@ export default function AdminChatbotPage() {
                 type="text"
                 value={publishSummary}
                 onChange={(e) => setPublishSummary(e.target.value)}
-                placeholder="Ghi chú phiên bản mới (VD: Đã duyệt OCR QĐ 728 & QĐ 1512)..."
+                placeholder="Ghi chú phiên bản mới (VD: Đã duyệt bản chụp QĐ 728 & QĐ 1512)..."
                 className="input-field bg-paper flex-1 min-w-[240px] py-2 text-xs"
               />
               <button type="button" onClick={handlePublishVersion} className="btn-primary text-xs py-2 px-4">
@@ -525,7 +523,7 @@ export default function AdminChatbotPage() {
                     <div key={l.id} className="border border-red/30 bg-red/5 p-3 text-xs space-y-1">
                       <p className="font-medium text-ink">{l.question_redacted}</p>
                       {l.feedback_reason && <p className="text-red">Lý do: {l.feedback_reason}</p>}
-                      <p className="font-mono text-[10px] text-ink-lighter">Model: {l.model_used || '-'}</p>
+                      <p className="font-mono text-[10px] text-ink-lighter">Mô hình: {l.model_used || '-'}</p>
                     </div>
                   ))}
                 </div>
@@ -569,7 +567,7 @@ export default function AdminChatbotPage() {
             <form onSubmit={handleCreateDoc} className="border-2 border-ink bg-paper-light p-5 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <input
                 required
-                placeholder="doc_id (VD: qd-999-2026)"
+                placeholder="Mã văn bản (VD: qd-999-2026)"
                 value={newDoc.doc_id}
                 onChange={(e) => setNewDoc({ ...newDoc, doc_id: e.target.value })}
                 className="input-field bg-paper py-2"
@@ -590,7 +588,7 @@ export default function AdminChatbotPage() {
               />
               <input
                 required
-                placeholder="URL nguồn chính thức (http://daotao.hup.edu.vn/...)"
+                placeholder="Đường dẫn nguồn chính thức (http://daotao.hup.edu.vn/...)"
                 value={newDoc.url_nguon}
                 onChange={(e) => setNewDoc({ ...newDoc, url_nguon: e.target.value })}
                 className="input-field bg-paper py-2 sm:col-span-2"
@@ -602,7 +600,7 @@ export default function AdminChatbotPage() {
                 className="input-field bg-paper py-2"
               />
               <input
-                placeholder="Thay thế doc_id cũ (nếu có, VD: qd-537)"
+                placeholder="Thay thế mã văn bản cũ (nếu có, VD: qd-537)"
                 value={newDoc.supersedes_doc_id}
                 onChange={(e) => setNewDoc({ ...newDoc, supersedes_doc_id: e.target.value })}
                 className="input-field bg-paper py-2"
@@ -670,7 +668,7 @@ export default function AdminChatbotPage() {
                 <div>
                   <p className="font-mono text-[10px] uppercase text-red">KIỂM DUYỆT ĐOẠN: {editingChunk.id}</p>
                   <p className="font-mono text-xs text-ink-lighter">
-                    {editingChunk.so_hieu} • Trang PDF {editingChunk.trang_pdf ?? '-'} • Trạng thái: {editingChunk.status}
+                    {editingChunk.so_hieu} • Trang {editingChunk.trang_pdf ?? '-'} • Trạng thái: {editingChunk.status}
                   </p>
                 </div>
                 <button type="button" onClick={() => setEditingChunk(null)} className="btn-outline py-1 px-3 text-xs">
@@ -681,7 +679,7 @@ export default function AdminChatbotPage() {
               {Array.isArray(editingChunk.ocr_diffs) && editingChunk.ocr_diffs.length > 0 && (
                 <div className="border border-red bg-red/5 p-3 space-y-1">
                   <p className="font-mono text-[10px] uppercase text-red font-bold">
-                    Cảnh báo khác biệt giữa OCR lượt 1 và lượt 2 ({editingChunk.ocr_diffs.length}):
+                    Cảnh báo khác biệt giữa 2 lượt nhận diện bản chụp ({editingChunk.ocr_diffs.length}):
                   </p>
                   {editingChunk.ocr_diffs.map((df: any, i: number) => (
                     <p key={i} className="text-xs text-ink">
@@ -725,7 +723,7 @@ export default function AdminChatbotPage() {
                       onClick={() => handleSaveChunk('superseded')}
                       className="btn-outline text-xs py-2 px-3 text-red border-red"
                     >
-                      Đánh dấu Superseded
+                      Đánh dấu đã hết hiệu lực
                     </button>
                     <button
                       type="button"
@@ -741,7 +739,7 @@ export default function AdminChatbotPage() {
                       onClick={() => handleSaveChunk('approved')}
                       className="btn-primary text-xs py-2 px-4 inline-flex items-center gap-1.5"
                     >
-                      <CheckCircle2 size={14} /> Lưu &amp; Duyệt (Approved)
+                      <CheckCircle2 size={14} /> Lưu &amp; Phê duyệt
                     </button>
                   </div>
                 </div>
@@ -768,7 +766,7 @@ export default function AdminChatbotPage() {
                       {c.trang_pdf && <span className="font-mono text-[10px] text-ink-lighter">Tr.{c.trang_pdf}</span>}
                       {Array.isArray(c.ocr_diffs) && c.ocr_diffs.length > 0 && (
                         <span className="font-mono text-[10px] px-1.5 py-0.5 bg-red text-paper">
-                          {c.ocr_diffs.length} khác biệt OCR
+                          {c.ocr_diffs.length} điểm cần đối chiếu
                         </span>
                       )}
                     </div>
@@ -866,7 +864,7 @@ export default function AdminChatbotPage() {
         <div className="space-y-6 max-w-3xl">
           <div className="border-2 border-ink bg-paper-light p-5 space-y-4">
             <p className="text-xs text-ink-light">
-              Khung hỏi thử <strong>không trừ lượt cá nhân</strong>, nhưng <strong>vẫn tính vào hạn mức API Google</strong> của project.
+              Khung hỏi thử <strong>không trừ lượt cá nhân</strong>, nhưng <strong>vẫn tính vào hạn mức AI trong ngày</strong> của hệ thống.
             </p>
             <form onSubmit={handleRunTest} className="space-y-3">
               <div className="flex gap-2">
@@ -892,7 +890,7 @@ export default function AdminChatbotPage() {
                   onChange={(e) => setTestIncludeDraft(e.target.checked)}
                   className="accent-[#D43B2C]"
                 />
-                Bao gồm các đoạn OCR đang ở trạng thái <code>draft</code> (chỉ để admin kiểm tra trước khi duyệt)
+                Bao gồm các đoạn bản chụp đang ở trạng thái <strong>nháp</strong> (chỉ để quản trị viên kiểm tra trước khi duyệt)
               </label>
             </form>
           </div>
@@ -900,9 +898,9 @@ export default function AdminChatbotPage() {
           {testResult && (
             <div className="border-2 border-ink bg-paper p-5 space-y-3 text-xs">
               <div className="flex flex-wrap gap-2 font-mono text-[10px] uppercase">
-                <span className="px-2 py-0.5 bg-ink text-paper">Status: {testResult.status}</span>
+                <span className="px-2 py-0.5 bg-ink text-paper">Trạng thái: {testResult.status}</span>
                 {testResult.meta?.model_used && (
-                  <span className="px-2 py-0.5 border border-ink">Model: {testResult.meta.model_used}</span>
+                  <span className="px-2 py-0.5 border border-ink">Mô hình: {testResult.meta.model_used}</span>
                 )}
               </div>
               {testResult.message && <p className="text-sm text-ink whitespace-pre-line">{testResult.message}</p>}

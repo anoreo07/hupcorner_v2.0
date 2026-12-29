@@ -440,10 +440,10 @@ export default function AdminSeasonalEventsPage() {
               <AlertTriangle size={20} className="text-red shrink-0 mt-0.5" />
               <div className="text-body-sm text-ink space-y-1">
                 <p className="font-serif font-bold text-base">
-                  Cơ sở dữ liệu chưa có bảng <code className="font-mono text-xs">seasonal_settings</code> / <code className="font-mono text-xs">seasonal_events</code>
+                  Cơ sở dữ liệu chưa được khởi tạo phần cấu hình sự kiện
                 </p>
                 <p className="text-ink-light">
-                  Website vẫn đang hoạt động bình thường bằng preset mặc định trong code (và bạn vẫn có thể bấm <strong>Xem trước</strong> ngay). Để lưu chỉnh sửa từ Admin, hãy chạy file SQL migration <code className="font-mono text-xs">supabase/migrations/20261224000001_seasonal_events.sql</code> trong Supabase SQL Editor.
+                  Website vẫn đang hoạt động bình thường theo cấu hình mặc định (và bạn vẫn có thể bấm <strong>Xem trước</strong> ngay). Để lưu chỉnh sửa từ trang Quản trị, vui lòng hoàn tất khởi tạo dữ liệu sự kiện trên hệ thống trước.
                 </p>
               </div>
             </div>

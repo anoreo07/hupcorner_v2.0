@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { Bot } from 'lucide-react';
+import { ChatbotAvatarIcon } from './chatbot-avatar-icon';
 import { PolicyChatPanel } from './policy-chat-panel';
 
 /**
@@ -28,9 +28,9 @@ export function FloatingPolicyChat() {
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Mở trợ lý AI hỏi đáp quy chế HUP"
-          className="fixed bottom-5 right-5 z-[45] min-w-[48px] min-h-[48px] px-4 py-3 border-2 border-ink bg-ink text-paper shadow-[4px_4px_0px_0px_#D43B2C] hover:bg-red hover:border-ink transition-colors motion-reduce:transition-none inline-flex items-center gap-2 font-mono text-xs uppercase tracking-[0.12em]"
+          className="fixed bottom-5 right-5 z-[45] min-w-[48px] min-h-[48px] px-3.5 py-2 border-2 border-ink bg-ink text-paper shadow-[4px_4px_0px_0px_#D43B2C] hover:bg-red hover:border-ink transition-colors motion-reduce:transition-none inline-flex items-center gap-2.5 font-mono text-xs uppercase tracking-[0.12em]"
         >
-          <Bot size={18} strokeWidth={1.8} />
+          <ChatbotAvatarIcon size={28} className="border border-paper/40 bg-paper" />
           <span className="hidden sm:inline">Hỏi quy chế AI</span>
         </button>
       )}

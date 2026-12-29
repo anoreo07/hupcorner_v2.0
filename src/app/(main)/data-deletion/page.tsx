@@ -127,9 +127,9 @@ export default function DataDeletionPage() {
               <div className="border border-ink bg-paper-light p-6">
                 <ul className="space-y-3 text-body-sm text-ink-light">
                   {[
-                    'Thông tin hồ sơ tài khoản: họ tên hiển thị, địa chỉ email, username, mô tả cá nhân và ảnh đại diện (trên cơ sở dữ liệu và Supabase Storage).',
+                    'Thông tin hồ sơ tài khoản: họ tên hiển thị, địa chỉ email, tên đăng nhập, mô tả cá nhân và ảnh đại diện trên hệ thống lưu trữ của HUP Corner.',
                     'Thông tin xác nhận sinh viên (nếu bạn từng gửi ảnh thẻ và mã sinh viên).',
-                    'Toàn bộ tài liệu đã lưu (bookmarks), lịch sử tải xuống và lượt thích diễn đàn gắn với tài khoản.',
+                    'Toàn bộ tài liệu đã lưu (đánh dấu), lịch sử tải xuống và lượt thích diễn đàn gắn với tài khoản.',
                     'Các bài viết và bình luận diễn đàn thuộc tài khoản của bạn.',
                   ].map((item) => (
                     <li key={item} className="flex items-start gap-2.5">

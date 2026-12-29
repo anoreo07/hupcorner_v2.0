@@ -69,7 +69,7 @@ export default function AdminExamPrepUploadPage() {
     clearUploads();
     try {
       const uploadResult = await uploadFile(selectedFile);
-      if (!uploadResult?.file_id) throw new Error('Tải tệp lên Telegram thất bại');
+      if (!uploadResult?.file_id) throw new Error('Tải tệp lên hệ thống lưu trữ thất bại');
 
       await uploadDocument({
         title: title.trim(),

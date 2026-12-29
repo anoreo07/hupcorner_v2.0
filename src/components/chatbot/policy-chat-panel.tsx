@@ -4,7 +4,6 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import {
-  Bot,
   Send,
   RotateCcw,
   Trash2,
@@ -28,6 +27,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { ChatbotAskResponse, CitationMetadata } from '@/lib/chatbot/types';
+import { ChatbotAvatarIcon } from './chatbot-avatar-icon';
 
 export interface PolicyChatPanelProps {
   mode: 'page' | 'floating';
@@ -517,7 +517,7 @@ export function PolicyChatPanel({
                     {activeCitation.ngay_ky ? ` • Ký ngày ${activeCitation.ngay_ky}` : ''}
                     {activeCitation.dieu ? ` • ${activeCitation.dieu}` : ''}
                     {activeCitation.khoan ? ` • ${activeCitation.khoan}` : ''}
-                    {activeCitation.trang_pdf ? ` • Trang PDF ${activeCitation.trang_pdf}` : ''}
+                    {activeCitation.trang_pdf ? ` • Trang ${activeCitation.trang_pdf}` : ''}
                   </p>
                 </div>
                 <button
@@ -598,13 +598,13 @@ export function PolicyChatPanel({
                     }}
                     className="btn-outline min-h-[36px] text-xs py-2 px-3.5 inline-flex items-center gap-1.5 whitespace-nowrap"
                   >
-                    <Copy size={14} /> Sao chép link
+                    <Copy size={14} /> Sao chép liên kết
                   </button>
                 </div>
                 {activeCitation.url_nguon.startsWith('http://') && (
                   <p className="text-xs text-ink-lighter leading-snug min-w-0">
-                    <strong className="text-ink">Lưu ý 404:</strong> Cổng trường dùng{' '}
-                    <code className="font-mono">http://</code> — nếu trình duyệt báo 404, hãy đổi{' '}
+                    <strong className="text-ink">Lưu ý khi mở liên kết:</strong> Cổng trường dùng{' '}
+                    <code className="font-mono">http://</code> — nếu trình duyệt báo không tìm thấy trang, hãy đổi phần đầu{' '}
                     <code className="font-mono">https://</code> thành{' '}
                     <code className="font-mono">http://</code> trên thanh địa chỉ.
                   </p>
@@ -656,9 +656,7 @@ export function PolicyChatPanel({
       {/* Top Bar — ONLY place showing remaining daily asks */}
       <div className="px-4 sm:px-5 py-3 border-b-2 border-ink bg-paper-light flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 border border-ink bg-ink text-paper flex items-center justify-center shrink-0">
-            <Bot size={17} />
-          </div>
+          <ChatbotAvatarIcon size={36} className="border border-ink bg-paper" />
           <div className="min-w-0">
             <h2 className="font-serif font-bold text-base text-ink truncate leading-tight">
               Trợ lý Quy chế HUP
@@ -722,9 +720,9 @@ export function PolicyChatPanel({
         <div className="px-4 py-3 border-b border-ink/20 bg-amber-50 text-ink flex items-start gap-2.5 text-xs shrink-0">
           <AlertTriangle size={16} className="text-amber-700 shrink-0 mt-0.5" />
           <div>
-            <p className="font-semibold">Trợ lý AI đang ở chế độ tạm tắt (chờ duyệt văn bản OCR).</p>
+            <p className="font-semibold">Trợ lý AI đang tạm tắt để rà soát văn bản.</p>
             <p className="text-ink-light mt-0.5">
-              Admin cần hoàn tất kiểm duyệt các quyết định scan và bật công tắc kích hoạt trong mục Quản trị → Trợ lý AI Quy chế.
+              Quản trị viên cần hoàn tất kiểm duyệt các văn bản bản chụp và bật lại tính năng trong mục Quản trị → Trợ lý AI Quy chế.
             </p>
           </div>
         </div>
@@ -848,17 +846,12 @@ export function PolicyChatPanel({
 
               return (
                 <div key={msg.id} className="flex items-start gap-2.5">
-                  <div
-                    className={`w-8 h-8 border border-ink flex items-center justify-center shrink-0 mt-0.5 ${
-                      isCrisis
-                        ? 'bg-red text-paper'
-                        : isSmallTalk
-                          ? 'bg-paper-light text-ink'
-                          : 'bg-paper-light text-red'
+                  <ChatbotAvatarIcon
+                    size={32}
+                    className={`mt-0.5 bg-paper border ${
+                      isCrisis ? 'border-2 border-red' : 'border-ink'
                     }`}
-                  >
-                    <Bot size={15} />
-                  </div>
+                  />
                   <div
                     className={`max-w-[min(80ch,calc(100%-2.75rem))] border p-3.5 sm:p-5 space-y-3 min-w-0 break-words ${
                       isCrisis

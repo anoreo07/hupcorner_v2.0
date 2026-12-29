@@ -5,7 +5,8 @@ import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { cn } from '@/lib/utils';
 import { isPharmacyOrAdmin } from '@/lib/auth-helpers';
-import { Home, BookOpen, GraduationCap, FileText, Video, MessageCircle, Star, X, Sparkles, Bot } from 'lucide-react';
+import { Home, BookOpen, GraduationCap, FileText, Video, MessageCircle, Star, X, Sparkles } from 'lucide-react';
+import { ChatbotAvatarIcon } from '@/components/chatbot/chatbot-avatar-icon';
 import { useSeasonal } from '@/components/seasonal/seasonal-context';
 import toast from 'react-hot-toast';
 
@@ -20,7 +21,7 @@ const sidebarItems = [
   { href: '/subjects', label: 'Môn học', icon: GraduationCap },
   { href: '/exam-prep', label: 'Ôn thi', icon: FileText },
   { href: '/video-lectures', label: 'Bài giảng', icon: Video, requiredRole: 'PHARMACY_STUDENT' },
-  { href: '/policy-assistant', label: 'Hỏi đáp quy chế', icon: Bot, badge: 'AI' },
+  { href: '/policy-assistant', label: 'Hỏi đáp quy chế', icon: ChatbotAvatarIcon, badge: 'AI' },
   { href: '/forum', label: 'Diễn đàn', icon: MessageCircle },
   { href: '/feedback', label: 'Đánh giá', icon: Star },
 ];

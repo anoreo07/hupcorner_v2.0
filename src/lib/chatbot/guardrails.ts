@@ -103,7 +103,7 @@ export function runInputGuardrail(redactedQuestion: string): GuardrailAction {
       category: 'bank_account',
       status: 'refused',
       message:
-        'Để đảm bảo an toàn giao dịch và tránh dùng thông tin chuyển khoản cũ, mình không cung cấp số tài khoản ngân hàng của Trường qua chatbot.\n\nBạn vui lòng kiểm tra thông báo thu học phí mới nhất trên cổng thông tin chính thức của Trường hoặc liên hệ trực tiếp **Phòng Tài chính kế toán (tầng 1 nhà B2)** để xác nhận số tài khoản và cú pháp nộp tiền chính xác.',
+        'Để đảm bảo an toàn giao dịch và tránh dùng thông tin chuyển khoản cũ, mình không cung cấp số tài khoản ngân hàng của Trường qua trợ lý AI.\n\nBạn vui lòng kiểm tra thông báo thu học phí mới nhất trên cổng thông tin chính thức của Trường hoặc liên hệ trực tiếp **Phòng Tài chính kế toán (tầng 1 nhà B2)** để xác nhận số tài khoản và cú pháp nộp tiền chính xác.',
       suggestedContacts: [HUP_OFFICE_CONTACTS.tckt],
     };
   }
