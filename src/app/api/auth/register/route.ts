@@ -229,7 +229,7 @@ export async function POST(request: Request) {
           title: 'Hồ sơ Sinh viên Dược đang chờ duyệt',
           message:
             'Yêu cầu chứng minh Sinh viên Dược của bạn đã được gửi tới Admin. Trong lúc chờ duyệt, bạn vẫn có thể sử dụng đầy đủ tính năng của sinh viên thường.',
-          link: '/profile',
+          link: '/verify-pharmacy',
         });
       }
     }

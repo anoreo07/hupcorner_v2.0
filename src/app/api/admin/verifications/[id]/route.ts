@@ -84,8 +84,8 @@ export async function PUT(
         type: 'VERIFICATION_REJECTED',
         title: 'Yêu cầu xác nhận Sinh viên Dược chưa được duyệt',
         message:
-          'Hồ sơ xác minh Sinh viên Dược của bạn chưa được chấp thuận. Vui lòng kiểm tra lại thông tin thẻ sinh viên hoặc liên hệ hupcorner.team@gmail.com.',
-        link: '/profile',
+          'Hồ sơ xác minh Sinh viên Dược của bạn chưa được chấp thuận. Bạn có thể kiểm tra lại ảnh thẻ và gửi yêu cầu mới hoặc liên hệ hupcorner.team@gmail.com.',
+        link: '/verify-pharmacy',
       });
     }
 

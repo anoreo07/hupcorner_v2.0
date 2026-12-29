@@ -28,6 +28,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { isPharmacyOrAdmin } from '@/lib/auth-helpers';
+import { PharmacyAccessModal } from '@/components/auth/pharmacy-access-modal';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import 'dayjs/locale/vi';
@@ -110,20 +111,13 @@ export default function VideoLecturesPage() {
   }, []);
 
   useEffect(() => {
-    if (status === 'unauthenticated') {
-      toast.error('Bạn cần đăng nhập là sinh viên Dược để truy cập mục này.');
-      router.push('/login');
+    if (status === 'loading') return;
+    if (status === 'unauthenticated' || !canAccess) {
+      setLoading(false);
       return;
     }
-    if (status === 'authenticated' && !canAccess) {
-      toast.error('Bạn cần là sinh viên Dược để truy cập mục này.');
-      router.push('/home');
-      return;
-    }
-    if (status === 'authenticated') {
-      loadData();
-    }
-  }, [status, canAccess, router, loadData]);
+    loadData();
+  }, [status, canAccess, loadData]);
 
   // Auto-refresh list if user uploads a new video lecture via the modal
   useEffect(() => {
@@ -310,10 +304,18 @@ export default function VideoLecturesPage() {
     return [...sameSubject, ...others].slice(0, 6);
   }, [activeVideo, videos, filteredVideos]);
 
-  if (loading) {
+  if (status === 'loading' || loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-paper">
         <Loader2 size={32} className="animate-spin text-ink-lighter" />
+      </div>
+    );
+  }
+
+  if (status === 'unauthenticated' || !canAccess) {
+    return (
+      <div className="min-h-screen bg-paper">
+        <PharmacyAccessModal open={true} onClose={() => router.push('/home')} />
       </div>
     );
   }

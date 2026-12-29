@@ -15,6 +15,7 @@ import {
   Save,
   Eye,
   Clock,
+  GraduationCap,
 } from 'lucide-react';
 import { getCurrentUser, updateProfile, deleteAccount } from '@/lib/user';
 import { AVATAR_COOLDOWN_MS } from '@/lib/auth-helpers';
@@ -357,6 +358,18 @@ export default function ProfilePage() {
                   {roleLabels[user.role] || user.role}
                 </span>
               </div>
+
+              {user.role === 'USER' && (
+                <div className="mt-4">
+                  <Link
+                    href="/verify-pharmacy"
+                    className="w-full btn-primary text-xs py-2.5 px-3"
+                  >
+                    <GraduationCap size={15} />
+                    Xác minh sinh viên Dược
+                  </Link>
+                </div>
+              )}
 
               <hr className="border-t border-ink/20 my-4" />
 

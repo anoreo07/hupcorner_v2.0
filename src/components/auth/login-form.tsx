@@ -14,6 +14,15 @@ export function LoginForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const getSafeCallbackUrl = () => {
+    if (typeof window === 'undefined') return '/home';
+    const raw = new URLSearchParams(window.location.search).get('callbackUrl') || '';
+    if (raw.startsWith('/') && !raw.startsWith('//')) {
+      return raw;
+    }
+    return '/home';
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -31,7 +40,7 @@ export function LoginForm() {
         return;
       }
 
-      router.push('/home');
+      router.push(getSafeCallbackUrl());
       router.refresh();
     } catch {
       setError('Đã có lỗi xảy ra. Vui lòng thử lại.');
@@ -41,11 +50,11 @@ export function LoginForm() {
   };
 
   const handleGoogleSignIn = () => {
-    signIn('google', { callbackUrl: '/home' });
+    signIn('google', { callbackUrl: getSafeCallbackUrl() });
   };
 
   const handleFacebookSignIn = () => {
-    signIn('facebook', { callbackUrl: '/home' });
+    signIn('facebook', { callbackUrl: getSafeCallbackUrl() });
   };
 
   return (

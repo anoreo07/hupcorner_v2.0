@@ -1103,7 +1103,7 @@ export function PolicyChatPanel({
                       <strong>10 lượt/ngày</strong>.
                     </span>
                     <Link
-                      href="/profile"
+                      href="/verify-pharmacy"
                       className="btn-primary min-h-[36px] py-2 px-3.5 text-xs inline-flex items-center gap-1.5"
                     >
                       <GraduationCap size={14} /> Xác minh SV Dược

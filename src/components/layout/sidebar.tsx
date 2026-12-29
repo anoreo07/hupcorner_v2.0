@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -7,7 +8,7 @@ import { cn } from '@/lib/utils';
 import { isPharmacyOrAdmin } from '@/lib/auth-helpers';
 import { Home, BookOpen, GraduationCap, FileText, Video, MessageCircle, Star, X, Sparkles, Bot } from 'lucide-react';
 import { useSeasonal } from '@/components/seasonal/seasonal-context';
-import toast from 'react-hot-toast';
+import { PharmacyAccessModal } from '@/components/auth/pharmacy-access-modal';
 
 interface SidebarProps {
   open: boolean;
@@ -29,6 +30,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   const pathname = usePathname();
   const { data: session } = useSession();
   const { rawActive: seasonalRawActive, effectsDisabled, toggleEffectsDisabled } = useSeasonal();
+  const [pharmacyModalOpen, setPharmacyModalOpen] = useState(false);
   const user = session?.user as any;
 
   const isActive = (href: string) => {
@@ -41,7 +43,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       const userRole = user?.role;
       if (!isPharmacyOrAdmin(userRole)) {
         e.preventDefault();
-        toast.error('Bạn cần là sinh viên Dược để truy cập mục này.');
+        setPharmacyModalOpen(true);
       }
     }
     onClose();
@@ -119,6 +121,11 @@ export function Sidebar({ open, onClose }: SidebarProps) {
           )}
         </nav>
       </aside>
+
+      <PharmacyAccessModal
+        open={pharmacyModalOpen}
+        onClose={() => setPharmacyModalOpen(false)}
+      />
     </>
   );
 }
