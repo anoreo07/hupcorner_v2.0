@@ -1,0 +1,96 @@
+{
+  "fetched_at": "2026-12-29T02:48:30.389Z",
+  "items": {
+    "sotay-2025": {
+      "id": "sotay-2025",
+      "title": "Những điều cần biết đối với sinh viên - Năm 2025",
+      "so_hieu": "Sổ tay sinh viên 2025",
+      "ngay_ky": "2025-10-01",
+      "kind": "text_pdf",
+      "page_url": "http://daotao.hup.edu.vn/Pages/Nh%E1%BB%AFng-%C4%91i%E1%BB%81u-c%E1%BA%A7n-bi%E1%BA%BFt-%C4%91%E1%BB%91i-v%E1%BB%9Bi-sinh-vi%C3%AAn---N%C4%83m-2025.aspx",
+      "source_url": "http://daotao.hup.edu.vn/SiteAssets/Pages/Nh%e1%bb%afng-%c4%91i%e1%bb%81u-c%e1%ba%a7n-bi%e1%ba%bft-%c4%91%e1%bb%91i-v%e1%bb%9bi-sinh-vi%c3%aan---N%c4%83m-2025/N%c4%90CB_2025_Sinh%20vi%c3%aan.pdf",
+      "file": "data/policies/raw/sotay-2025.pdf",
+      "bytes": 3648851,
+      "sha256": "0aafe6dc5ac6764a9f60194f8057a3902f3baa84abce895aaa661b6b9d07953b",
+      "fetched_at": "2026-12-29T02:47:56.283Z"
+    },
+    "qd-728": {
+      "id": "qd-728",
+      "title": "Quyết định sửa đổi Điều 11 Quy chế đào tạo trình độ đại học của Trường Đại học Dược Hà Nội",
+      "so_hieu": "728/QĐ-DHN",
+      "ngay_ky": "2025-01-01",
+      "kind": "scan_pdf",
+      "page_url": "http://daotao.hup.edu.vn/Pages/Quy%E1%BA%BFt-%C4%91%E1%BB%8Bnh-s%E1%BB%ADa-%C4%91%E1%BB%95i-%C4%90i%E1%BB%81u-11-Quy-ch%E1%BA%BF-%C4%91%C3%A0o-t%E1%BA%A1o-tr%C3%ACnh-%C4%91%E1%BB%99-%C4%91%E1%BA%A1i-h%E1%BB%8Dc-c%E1%BB%A7a-Tr%C6%B0%E1%BB%9Dng-%C4%90%E1%BA%A1i-h%E1%BB%8Dc-D%C6%B0%E1%BB%A3c-H%C3%A0-N%E1%BB%99i.aspx",
+      "source_url": "http://daotao.hup.edu.vn/SiteAssets/Pages/Quy%e1%ba%bft-%c4%91%e1%bb%8bnh-s%e1%bb%ada-%c4%91%e1%bb%95i-%c4%90i%e1%bb%81u-11-Quy-ch%e1%ba%bf-%c4%91%c3%a0o-t%e1%ba%a1o-tr%c3%acnh-%c4%91%e1%bb%99-%c4%91%e1%ba%a1i-h%e1%bb%8dc-c%e1%bb%a7a-Tr%c6%b0%e1%bb%9dng-%c4%90%e1%ba%a1i-h%e1%bb%8dc-D%c6%b0%e1%bb%a3c-H%c3%a0-N%e1%bb%99i/12.%20728%20Q%c4%90-DHN%20S%e1%bb%ada%20%c4%91%e1%bb%95i%20%c4%90i%e1%bb%81u%2011%20Quy%20ch%e1%ba%bf%20%c4%91%c3%a0o%20t%e1%ba%a1o%20tr%c3%acnh%20%c4%91%e1%bb%99%20%c4%90%e1%ba%a1i%20h%e1%bb%8dc%20c%e1%bb%a7a%20Tr%c6%b0%e1%bb%9dng%20%c4%90HD%20H%c3%a0%20N%e1%bb%99i.pdf",
+      "file": "data/policies/raw/qd-728.pdf",
+      "bytes": 938942,
+      "sha256": "88087bf917c03f1be8c30695d64f9e8f3879a2dd5ab6b8206dbc3c0bf922c6d4",
+      "fetched_at": "2026-12-29T02:48:01.044Z"
+    },
+    "qd-1512": {
+      "id": "qd-1512",
+      "title": "Quy định hoạt động kiểm tra đánh giá kết quả học tập của người học (trình độ đại học) 2025",
+      "so_hieu": "1512/QĐ-DHN",
+      "ngay_ky": "2025-12-31",
+      "kind": "scan_pdf",
+      "page_url": "http://daotao.hup.edu.vn/Pages/Quy-%C4%91%E1%BB%8Bnh-ho%E1%BA%A1t-%C4%91%E1%BB%99ng-ki%E1%BB%83m-tra-%C4%91%C3%A1nh-gi%C3%A1-k%E1%BA%BFt-qu%E1%BA%A3-h%E1%BB%8Dc-t%E1%BA%ADp-c%E1%BB%A7a-ng%C6%B0%E1%BB%9Di-h%E1%BB%8Dc-(tr%C3%ACnh-%C4%91%E1%BB%99-%C4%91%E1%BA%A1i-h%E1%BB%8Dc).aspx",
+      "source_url": "http://daotao.hup.edu.vn/SiteAssets/Pages/Quy-%c4%91%e1%bb%8bnh-ho%e1%ba%a1t-%c4%91%e1%bb%99ng-ki%e1%bb%83m-tra-%c4%91%c3%a1nh-gi%c3%a1-k%e1%ba%bft-qu%e1%ba%a3-h%e1%bb%8dc-t%e1%ba%adp-c%e1%bb%a7a-ng%c6%b0%e1%bb%9di-h%e1%bb%8dc-%28tr%c3%acnh-%c4%91%e1%bb%99-%c4%91%e1%ba%a1i-h%e1%bb%8dc%29/1512%20Q%c4%90-DHN%20Ban%20h%c3%a0nh%20Quy%20%c4%91%e1%bb%8bnh%20ho%e1%ba%a1t%20%c4%91%e1%bb%99ng%20ki%e1%bb%83m%20tra%20%c4%91%c3%a1nh%20gi%c3%a1%20k%e1%ba%bft%20qu%e1%ba%a3%20h%e1%bb%8dc%20t%e1%ba%adp%20c%e1%bb%a7a%20ng%c6%b0%e1%bb%9di%20h%e1%bb%8dc%20%28tr%c3%acnh%20%c4%91%e1%bb%99%20%c4%91%e1%ba%a1i%20h%e1%bb%8dc%29.pdf",
+      "file": "data/policies/raw/qd-1512.pdf",
+      "bytes": 18407157,
+      "sha256": "45da918036297b9e4861ee91d9e9478afd15c0450f8afff95ff635f09150642a",
+      "fetched_at": "2026-12-29T02:48:08.139Z"
+    },
+    "qd-976": {
+      "id": "qd-976",
+      "title": "Quy định công nhận văn bằng chứng chỉ làm căn cứ xét đạt chuẩn đầu ra tiếng Anh đối với người học 2026",
+      "so_hieu": "976/QĐ-DHN",
+      "ngay_ky": "2026-07-31",
+      "kind": "scan_pdf",
+      "page_url": "http://daotao.hup.edu.vn/Pages/-Quy-%C4%91%E1%BB%8Bnh-c%C3%B4ng-nh%E1%BA%ADn-v%C4%83n-b%E1%BA%B1ng-ch%E1%BB%A9ng-ch%E1%BB%89-l%C3%A0m-c%C4%83n-c%E1%BB%A9-x%C3%A9t-%C4%91%E1%BA%A1t-chu%E1%BA%A9n-%C4%91%E1%BA%A7u-ra-ti%E1%BA%BFng-Anh-%C4%91%E1%BB%91i-v%E1%BB%9Bi-ng%C6%B0%E1%BB%9Di-h%E1%BB%8Dc-2026.aspx",
+      "source_url": "http://daotao.hup.edu.vn/SiteAssets/Pages/-Quy-%c4%91%e1%bb%8bnh-c%c3%b4ng-nh%e1%ba%adn-v%c4%83n-b%e1%ba%b1ng-ch%e1%bb%a9ng-ch%e1%bb%89-l%c3%a0m-c%c4%83n-c%e1%bb%a9-x%c3%a9t-%c4%91%e1%ba%a1t-chu%e1%ba%a9n-%c4%91%e1%ba%a7u-ra-ti%e1%ba%bfng-Anh-%c4%91%e1%bb%91i-v%e1%bb%9bi-ng%c6%b0%e1%bb%9di-h%e1%bb%8dc-2026/976%20Q%c4%90-DHN%20Ban%20h%c3%a0nh%20Quy%20%c4%91%e1%bb%8bnh%20c%c3%b4ng%20nh%e1%ba%adn%20v%c4%83n%20b%e1%ba%b1ng%20ch%e1%bb%a9ng%20ch%e1%bb%89%20l%c3%a0m%20c%c4%83n%20c%e1%bb%a9%20x%c3%a9t%20%c4%91%e1%ba%a1t%20chu%e1%ba%a9n%20%c4%91%e1%ba%a7u%20ra%20ti%e1%ba%bfng%20Anh.pdf",
+      "file": "data/policies/raw/qd-976.pdf",
+      "bytes": 3955512,
+      "sha256": "8c5d40752e23fe487e230c3a1c945e367ff5e5b10853c87c550db9ed656d4ab5",
+      "fetched_at": "2026-12-29T02:48:13.454Z"
+    },
+    "qd-811": {
+      "id": "qd-811",
+      "title": "Quyết định Ban hành Quy định tạm thời về Chính sách Học bổng tân sinh viên tài năng",
+      "so_hieu": "811/QĐ-DHN",
+      "ngay_ky": "2026-07-01",
+      "kind": "scan_pdf",
+      "page_url": "http://daotao.hup.edu.vn/Pages/Quy%E1%BA%BFt-%C4%91%E1%BB%8Bnh-Ban-h%C3%A0nh-Quy-%C4%91%E1%BB%8Bnh-t%E1%BA%A1m-th%E1%BB%9Di-v%E1%BB%81-Ch%C3%ADnh-s%C3%A1ch-H%E1%BB%8Dc-b%E1%BB%95ng-t%C3%A2n-sinh-vi%C3%AAn-t%C3%A0i-n%C4%83ng.aspx",
+      "source_url": "http://daotao.hup.edu.vn/SiteAssets/Pages/Quy%e1%ba%bft-%c4%91%e1%bb%8bnh-Ban-h%c3%a0nh-Quy-%c4%91%e1%bb%8bnh-t%e1%ba%a1m-th%e1%bb%9di-v%e1%bb%81-Ch%c3%adnh-s%c3%a1ch-H%e1%bb%8dc-b%e1%bb%95ng-t%c3%a2n-sinh-vi%c3%aan-t%c3%a0i-n%c4%83ng/811%20Q%c4%90-DHN%20Ban%20ha%cc%80nh%20Quy%20%c4%91i%cc%a3nh%20ta%cc%a3m%20tho%cc%9b%cc%80i%20ve%cc%82%cc%80%20Chi%cc%81nh%20sa%cc%81ch%20Ho%cc%a3c%20bo%cc%82%cc%89ng%20ta%cc%82n%20sinh%20vie%cc%82n%20ta%cc%80i%20na%cc%86ng.pdf",
+      "file": "data/policies/raw/qd-811.pdf",
+      "bytes": 1816319,
+      "sha256": "00b1edf57b5fc7c79dac54ffdbb66d36c1d90b7152e8ab454ae5ab37020912d1",
+      "fetched_at": "2026-12-29T02:48:18.406Z"
+    },
+    "tb-phuckhao-2627": {
+      "id": "tb-phuckhao-2627",
+      "title": "Thông báo về việc thực hiện phúc khảo bài thi kết thúc học phần của sinh viên năm học 2026-2027",
+      "so_hieu": "TB Phúc khảo 2026-2027",
+      "ngay_ky": "2026-11-16",
+      "kind": "text_pdf",
+      "page_url": "http://daotao.hup.edu.vn/Khaothi/Pages/Th%C3%B4ng-b%C3%A1o-v%E1%BB%81-vi%E1%BB%87c-th%E1%BB%B1c-hi%E1%BB%87n-ph%C3%BAc-kh%E1%BA%A3o-b%C3%A0i-thi-k%E1%BA%BFt-th%C3%BAc-h%E1%BB%8Dc-ph%E1%BA%A7n-c%E1%BB%A7a-sinh-vi%C3%AAn-n%C4%83m-h%E1%BB%8Dc-2026-2027.aspx",
+      "source_url": "http://daotao.hup.edu.vn/Khaothi/SiteAssets/Pages/Th%c3%b4ng-b%c3%a1o-v%e1%bb%81-vi%e1%bb%87c-th%e1%bb%b1c-hi%e1%bb%87n-ph%c3%bac-kh%e1%ba%a3o-b%c3%a0i-thi-k%e1%ba%bft-th%c3%bac-h%e1%bb%8dc-ph%e1%ba%a7n-c%e1%bb%a7a-sinh-vi%c3%aan-n%c4%83m-h%e1%bb%8dc-2026-2027/TB%20TH%e1%bb%b0C%20HI%e1%bb%86N%20PH%c3%9aC%20KH%e1%ba%a2O%20NH%2026-27.pdf",
+      "file": "data/policies/raw/tb-phuckhao-2627.pdf",
+      "bytes": 207992,
+      "sha256": "2ab1bc2fb866bb17d7d459ae9e8a56f93127ea36c6d3f08dd4d5287e2223151a",
+      "fetched_at": "2026-12-29T02:48:25.422Z"
+    },
+    "ts-2026": {
+      "id": "ts-2026",
+      "title": "Thông tin tuyển sinh đại học năm 2026 hình thức chính quy",
+      "so_hieu": "Tuyển sinh 2026",
+      "ngay_ky": "2026-04-03",
+      "kind": "web",
+      "page_url": "https://tuyensinh.hup.edu.vn/noidung/1250/THONG-TIN-TUYEN-SINH-DAI-HOC-NAM-2026-HINH-THUC-CHINH-QUY",
+      "source_url": "https://tuyensinh.hup.edu.vn/noidung/1250/THONG-TIN-TUYEN-SINH-DAI-HOC-NAM-2026-HINH-THUC-CHINH-QUY",
+      "file": "data/policies/raw/ts-2026.html",
+      "bytes": 734731,
+      "sha256": "84c4826a206f7a62960a2cccb0301ab9bf28f2e629119eb1032df5b733e6535f",
+      "fetched_at": "2026-12-29T02:48:28.187Z"
+    }
+  }
+}

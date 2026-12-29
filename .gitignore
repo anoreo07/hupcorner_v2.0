@@ -6,3 +6,7 @@ node_modules/
 *.pem
 .vercel
 .env*
+.eval-dist/
+.test-dist/
+data/policies/raw/*.pdf
+data/policies/raw/*.html
