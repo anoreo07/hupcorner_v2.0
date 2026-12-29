@@ -35,15 +35,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Bạn cần đăng nhập để tải lên tài liệu' }, { status: 401 });
     }
 
-    const clientIp = getClientIp(Object.fromEntries(req.headers.entries()));
-    const limiterKey = `doc-upload:${(token as any).id || (token as any).sub || clientIp}`;
-    const rateLimitResult = checkRateLimit(limiterKey, RATE_LIMITS.UPLOAD);
-    if (!rateLimitResult.success) {
-      const retryAfterSec = Math.max(1, Math.ceil((rateLimitResult.resetTime - Date.now()) / 1000));
-      return NextResponse.json(
-        { error: 'Bạn đã đăng quá nhiều tài liệu liên tục. Vui lòng thử lại sau ít phút.' },
-        { status: 429, headers: { 'Retry-After': String(retryAfterSec) } }
-      );
+    const isAdmin = isAdminRole((token as any).role);
+
+    if (!isAdmin) {
+      const clientIp = getClientIp(Object.fromEntries(req.headers.entries()));
+      const limiterKey = `doc-upload:${(token as any).id || (token as any).sub || clientIp}`;
+      const rateLimitResult = checkRateLimit(limiterKey, RATE_LIMITS.UPLOAD);
+      if (!rateLimitResult.success) {
+        const retryAfterSec = Math.max(1, Math.ceil((rateLimitResult.resetTime - Date.now()) / 1000));
+        return NextResponse.json(
+          { error: 'Bạn đã đăng quá nhiều tài liệu liên tục. Vui lòng thử lại sau ít phút.' },
+          { status: 429, headers: { 'Retry-After': String(retryAfterSec) } }
+        );
+      }
     }
 
     const json = await req.json();
@@ -55,7 +59,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const isAdmin = isAdminRole((token as any).role);
     const { uploader_name, status: requestedStatus, is_anonymous, ...rest } = result.data;
 
     // Only admins may publish directly as APPROVED; regular users are always PENDING

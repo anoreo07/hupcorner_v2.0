@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthToken } from '@/lib/auth-token';
+import { isAdminRole } from '@/lib/auth-helpers';
 import { getClientIp, checkRateLimit, RATE_LIMITS } from '@/utils/rate-limiter';
 import {
   extractTelegramMediaInfo,
@@ -34,18 +35,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Bạn cần đăng nhập để tải tệp lên' }, { status: 401 });
     }
 
-    const clientIp = getClientIp(Object.fromEntries(request.headers.entries()));
-    const userKey = (token as any).id || (token as any).sub || clientIp;
-    const rateLimitResult = checkRateLimit(`upload-chunk:${userKey}`, RATE_LIMITS.UPLOAD_CHUNK);
-    if (!rateLimitResult.success) {
-      const retryAfterSec = Math.max(1, Math.ceil((rateLimitResult.resetTime - Date.now()) / 1000));
-      return NextResponse.json(
-        { error: rateLimitResult.message, retry_after: retryAfterSec },
-        {
-          status: 429,
-          headers: { 'Retry-After': String(retryAfterSec) },
-        }
-      );
+    if (!isAdminRole((token as any).role)) {
+      const clientIp = getClientIp(Object.fromEntries(request.headers.entries()));
+      const userKey = (token as any).id || (token as any).sub || clientIp;
+      const rateLimitResult = checkRateLimit(`upload-chunk:${userKey}`, RATE_LIMITS.UPLOAD_CHUNK);
+      if (!rateLimitResult.success) {
+        const retryAfterSec = Math.max(1, Math.ceil((rateLimitResult.resetTime - Date.now()) / 1000));
+        return NextResponse.json(
+          { error: rateLimitResult.message, retry_after: retryAfterSec },
+          {
+            status: 429,
+            headers: { 'Retry-After': String(retryAfterSec) },
+          }
+        );
+      }
     }
 
     const activeBots = getConfiguredBotIndexes();

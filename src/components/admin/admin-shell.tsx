@@ -15,6 +15,7 @@ import {
   Megaphone,
   MessageSquareText,
   CalendarHeart,
+  Bot,
   ExternalLink,
   LogOut,
   Menu,
@@ -24,12 +25,11 @@ import {
   Loader2,
   type LucideIcon,
 } from 'lucide-react';
-import { ChatbotAvatarIcon } from '@/components/chatbot/chatbot-avatar-icon';
 
 interface NavItem {
   href: string;
   label: string;
-  icon: LucideIcon | typeof ChatbotAvatarIcon;
+  icon: LucideIcon;
   external?: boolean;
 }
 
@@ -59,7 +59,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/exam-prep/upload', label: 'Đề cương ôn thi', icon: ClipboardList },
       { href: '/admin/notifications', label: 'Quản lý thông báo', icon: Megaphone },
       { href: '/admin/events', label: 'Mùa sự kiện', icon: CalendarHeart },
-      { href: '/admin/chatbot', label: 'Trợ lý AI Quy chế', icon: ChatbotAvatarIcon },
+      { href: '/admin/chatbot', label: 'Trợ lý AI Quy chế', icon: Bot },
     ],
   },
   {
