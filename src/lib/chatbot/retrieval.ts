@@ -6,6 +6,10 @@ import {
   normalizeForSearch,
   tokenizeForSearch,
 } from './text-utils';
+import {
+  detectSubjectsInQuestion,
+  isChunkCompatibleWithSubjects,
+} from './subject-guard';
 
 /**
  * Calibrated retrieval constants (Section 4 & 12):
@@ -222,7 +226,7 @@ export function retrievePolicyChunks(options: HybridRetrieveOptions): RetrievalR
   } = options;
 
   // NEVER retrieve superseded chunks! Only approved + transitional (plus draft only in admin preview)
-  const eligible = chunks.filter((c) => {
+  const statusEligible = chunks.filter((c) => {
     if (c.status === 'superseded') return false;
     if (c.status === 'approved' || c.status === 'transitional') return true;
     return includeDraftForAdmin && c.status === 'draft';
@@ -230,7 +234,7 @@ export function retrievePolicyChunks(options: HybridRetrieveOptions): RetrievalR
 
   const metaFilter = extractMetadataFilters(query);
   const missingRequestedArticle = detectMissingRequestedArticle(
-    eligible,
+    statusEligible,
     metaFilter.requestedArticle,
     metaFilter.requestedDecisionNumbers,
     metaFilter.mentionsQuyCheDaoTao
@@ -247,6 +251,14 @@ export function retrievePolicyChunks(options: HybridRetrieveOptions): RetrievalR
       usedVectorSearch: false,
     };
   }
+
+  // Enforce confusable-subject compatibility at retrieval time so sibling-subject chunks
+  // (e.g., điểm rèn luyện when asking about điểm quá trình) never masquerade as valid evidence.
+  const questionSubjects = detectSubjectsInQuestion(query);
+  const eligible =
+    questionSubjects.constraints.length > 0
+      ? statusEligible.filter((c) => isChunkCompatibleWithSubjects(c, questionSubjects).compatible)
+      : statusEligible;
 
   const expanded = expandQueryWithSynonyms(query);
   const hasVector =

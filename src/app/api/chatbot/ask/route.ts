@@ -19,7 +19,11 @@ export const maxDuration = 30;
 export const dynamic = 'force-dynamic';
 
 const askBodySchema = z.object({
-  question: z.string().trim().min(2, 'Câu hỏi tối thiểu 2 ký tự').max(500, 'Câu hỏi tối đa 500 ký tự'),
+  question: z
+    .string()
+    .trim()
+    .min(1, 'Vui lòng nhập nội dung câu hỏi')
+    .max(500, 'Câu hỏi tối đa 500 ký tự'),
   previous_question: z.string().trim().max(500).nullable().optional(),
   idempotency_key: z.string().trim().min(6).max(120).nullable().optional(),
   conversation_id: z.string().uuid().nullable().optional(),

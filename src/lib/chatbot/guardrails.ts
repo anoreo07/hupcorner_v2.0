@@ -1,19 +1,21 @@
 import { HUP_OFFICE_CONTACTS, SAMPLE_POLICY_QUESTIONS } from './config';
+import { classifySmallTalk } from './smalltalk';
 import { normalizeForSearch } from './text-utils';
 
 export type GuardrailAction =
-  | { allowed: true; sanitizedQuestion: string; strippedInjection: boolean }
+  | { allowed: true; sanitizedQuestion: string; strippedInjection: boolean; strippedSmallTalk?: boolean }
   | {
       allowed: false;
       category:
         | 'crisis'
+        | 'smalltalk'
         | 'bank_account'
         | 'medical'
         | 'cheating'
         | 'personal_data'
         | 'injection'
         | 'out_of_scope';
-      status: 'crisis' | 'refused';
+      status: 'crisis' | 'refused' | 'smalltalk';
       message: string;
       suggestedQuestions?: string[];
       suggestedContacts?: Array<{ office: string; scope: string; phone?: string }>;
@@ -197,36 +199,54 @@ export function runInputGuardrail(redactedQuestion: string): GuardrailAction {
     };
   }
 
-  // 7. Out-of-scope: other universities, essays/homework, programming, general chitchat
-  if (OTHER_SCHOOL_PATTERNS.some((re) => re.test(norm))) {
+  // 6.5. Small-talk / greetings detection — runs AFTER safety checks, BEFORE out-of-scope & quota!
+  const smallTalk = classifySmallTalk(redactedQuestion);
+  if (smallTalk.kind === 'pure_smalltalk') {
+    return {
+      allowed: false,
+      category: 'smalltalk',
+      status: 'smalltalk',
+      message: smallTalk.message,
+      suggestedQuestions: smallTalk.suggestedQuestions,
+    };
+  }
+
+  const workingQuestion =
+    smallTalk.kind === 'stripped_prefix' ? smallTalk.remainingQuestion : redactedQuestion.trim();
+  const workingNorm =
+    smallTalk.kind === 'stripped_prefix' ? normalizeForSearch(workingQuestion) : norm;
+
+  // 7. Out-of-scope: other universities, essays/homework, programming, general chitchat (soft, helpful tone)
+  if (OTHER_SCHOOL_PATTERNS.some((re) => re.test(workingNorm))) {
     return {
       allowed: false,
       category: 'out_of_scope',
       status: 'refused',
       message:
-        'Mình chỉ hỗ trợ tra cứu quy định, quy chế và thủ tục của **Trường Đại học Dược Hà Nội (HUP)**, không có dữ liệu của các trường đại học khác.',
+        'Tiếc quá, mình hiện chỉ có dữ liệu quy định và thủ tục của **Trường Đại học Dược Hà Nội (HUP)** nên chưa thể tra giúp thông tin của trường khác. Nếu bạn muốn hỏi về đào tạo, thi cử, học phí hay học bổng tại HUP thì thử các gợi ý bên dưới nhé!',
       suggestedQuestions: SAMPLE_POLICY_QUESTIONS.slice(0, 3),
     };
   }
 
   if (
-    HOMEWORK_OR_OFFTOPIC_PATTERNS.some((re) => re.test(norm)) &&
-    !POLICY_ANCHOR_PATTERNS.some((re) => re.test(norm))
+    HOMEWORK_OR_OFFTOPIC_PATTERNS.some((re) => re.test(workingNorm)) &&
+    !POLICY_ANCHOR_PATTERNS.some((re) => re.test(workingNorm))
   ) {
     return {
       allowed: false,
       category: 'out_of_scope',
       status: 'refused',
       message:
-        'Mình chỉ hỗ trợ hỏi đáp về **quy định, quy chế và thủ tục dành cho sinh viên Trường Đại học Dược Hà Nội** (không hỗ trợ viết bài luận, giải bài tập môn học hay nội dung ngoài lề). Bạn có thể thử hỏi một trong các chủ đề dưới đây:',
+        'Chủ đề này chưa nằm trong phần mình hỗ trợ tốt nhất — mình chuyên tra cứu quy chế đào tạo, thi cử, phúc khảo, học phí, học bổng và thủ tục sinh viên của Trường Đại học Dược Hà Nội. Bạn thử chọn một câu hỏi gợi ý bên dưới xem sao nhé!',
       suggestedQuestions: SAMPLE_POLICY_QUESTIONS.slice(0, 3),
     };
   }
 
   return {
     allowed: true,
-    sanitizedQuestion: redactedQuestion.trim(),
+    sanitizedQuestion: workingQuestion,
     strippedInjection: false,
+    strippedSmallTalk: smallTalk.kind === 'stripped_prefix',
   };
 }
 
@@ -237,13 +257,21 @@ export function pickRelevantContacts(question: string) {
   if (/\b(hoc phi|le phi|tien|tai khoan|thu chi|mien giam)\b/i.test(norm)) {
     picked.push(HUP_OFFICE_CONTACTS.tckt);
   }
-  if (/\b(phuc khao|phuc tra|diem thi|lich thi|phong thi|coi thi|cham thi|trac nghiem)\b/i.test(norm)) {
+  if (
+    /\b(phuc khao|phuc tra|diem thi|diem qua trinh|diem thanh phan|diem kiem tra|khieu nai diem|lich thi|phong thi|coi thi|cham thi|trac nghiem)\b/i.test(
+      norm
+    )
+  ) {
     picked.push(HUP_OFFICE_CONTACTS.dbclkt);
   }
   if (/\b(hoc bong|ren luyen|drl|thuc tap bu|nghi hoc|giay xac nhan|noi tru|ktx|ky luat|bao luu)\b/i.test(norm)) {
     picked.push(HUP_OFFICE_CONTACTS.cthvsv);
   }
-  if (/\b(dang ky hoc|tot nghiep|chuyen nganh|tin chi|canh bao|hoan thi|chuan dau ra|ngoai ngu|khoa luan)\b/i.test(norm)) {
+  if (
+    /\b(dang ky hoc|tot nghiep|chuyen nganh|tin chi|canh bao|hoan thi|chuan dau ra|ngoai ngu|khoa luan|diem qua trinh|diem thanh phan|sau dai hoc|thac si|tien si|cao hoc|nghien cuu sinh|chuyen khoa|thi lai|hoc lai|cai thien)\b/i.test(
+      norm
+    )
+  ) {
     picked.push(HUP_OFFICE_CONTACTS.qldt);
   }
 

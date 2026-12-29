@@ -12,6 +12,8 @@ import {
 } from './config';
 import { redactPii } from './pii';
 import { pickRelevantContacts, runInputGuardrail } from './guardrails';
+import { isEmojiOnlyMessage } from './smalltalk';
+import { buildSubjectNotFoundMessage } from './subject-guard';
 import { buildSearchQueryWithHistory, normalizeCacheKey } from './text-utils';
 import { loadActiveCorpus } from './corpus-store';
 import { retrievePolicyChunks } from './retrieval';
@@ -201,9 +203,10 @@ export async function executeChatbotAskPipeline(
     };
   }
 
-  // Step 1b: Validate length (2–500 chars)
+  // Step 1b: Validate length (allow 1+ char if emoji-only like "👋" / "❤"; otherwise 2–500 chars)
   const rawQuestion = String(input.question || '').trim();
-  if (rawQuestion.length < 2 || rawQuestion.length > 500) {
+  const emojiOnly = isEmojiOnlyMessage(rawQuestion);
+  if ((!emojiOnly && rawQuestion.length < 2) || rawQuestion.length === 0 || rawQuestion.length > 500) {
     return {
       status: 'refused',
       claims: [],
@@ -218,9 +221,35 @@ export async function executeChatbotAskPipeline(
   const guardrail = runInputGuardrail(redaction.redactedText);
 
   if (!guardrail.allowed) {
-    const currentUsed = input.isAdminTest
-      ? 0
-      : await quotaStore.getDailyUsed(input.subjectKey, quotaDateVn, now);
+    // Still enforce existing anti-abuse spam cap (5/min, 30/day) for non-crisis short-circuits
+    // WITHOUT checking or deducting the user's daily quota (1/5/10), so exhausted users can still greet!
+    let currentUsed = 0;
+    if (!input.isAdminTest) {
+      if (guardrail.status === 'crisis') {
+        currentUsed = await quotaStore.getDailyUsed(input.subjectKey, quotaDateVn, now);
+      } else {
+        const rateCheck = await quotaStore.checkAndRecordAntiAbuseRate(
+          input.subjectKey,
+          quotaDateVn,
+          now
+        );
+        currentUsed = rateCheck.used;
+        if (!rateCheck.allowed) {
+          const rateMsg =
+            rateCheck.reason === 'RATE_LIMIT_MINUTE'
+              ? 'Bạn đang gửi tin nhắn hơi nhanh (tối đa 5 yêu cầu/phút). Vui lòng chờ một chút rồi thử lại nhé.'
+              : 'Bạn đã đạt giới hạn tối đa 30 yêu cầu trong ngày. Hẹn gặp lại bạn vào ngày mai!';
+          return {
+            status: 'rate_limited',
+            claims: [],
+            citations: [],
+            message: rateMsg,
+            quota: buildQuotaPayload(input.actor.tier, currentUsed, input.actor.dailyLimit, now),
+            meta: { quota_charged: false, corpus_version: runtimeCfg.activeCorpusVersion },
+          };
+        }
+      }
+    }
 
     let logId: string | null = null;
     if (!guardrail.skipLogging) {
@@ -228,7 +257,12 @@ export async function executeChatbotAskPipeline(
         user_tier: input.isAdminTest ? 'admin_test' : input.actor.tier,
         question_redacted: redaction.redactedText,
         retrieved_chunk_ids: [],
-        status: guardrail.status === 'crisis' ? 'crisis' : `guardrail_${guardrail.category}`,
+        status:
+          guardrail.status === 'crisis'
+            ? 'crisis'
+            : guardrail.status === 'smalltalk'
+              ? 'smalltalk'
+              : `guardrail_${guardrail.category}`,
         latency_ms: Date.now() - startedAt,
         corpus_version: runtimeCfg.activeCorpusVersion,
         system_prompt_version: SYSTEM_PROMPT_VERSION,
@@ -445,7 +479,7 @@ export async function executeChatbotAskPipeline(
       });
     }
 
-    // Below evidence threshold -> return "not_found" template WITHOUT calling LLM & refund quota!
+    // Below evidence threshold (or zero subject-compatible chunks) -> return "not_found" WITHOUT calling LLM & refund quota!
     if (!retrieval.hasSufficientEvidence || retrieval.chunks.length === 0) {
       const contacts = pickRelevantContacts(sanitizedQuestion);
       const logId = await writeLog({
@@ -461,8 +495,7 @@ export async function executeChatbotAskPipeline(
         status: 'not_found',
         claims: [],
         citations: [],
-        message:
-          'Mình không tìm thấy thông tin đủ căn cứ cho câu hỏi này trong kho quy định chính thức hiện đã nạp của Trường Đại học Dược Hà Nội. Để chắc chắn, bạn nên liên hệ trực tiếp phòng chức năng phụ trách bên dưới nhé.',
+        message: buildSubjectNotFoundMessage(sanitizedQuestion),
         suggested_contacts: contacts,
         meta: { log_id: logId, conversation_id: input.conversationId ?? null, corpus_version: corpusVersion },
       });
@@ -534,9 +567,7 @@ export async function executeChatbotAskPipeline(
         status: 'not_found',
         claims: [],
         citations: [],
-        message:
-          gen.output.need_info ||
-          'Mình không tìm thấy đủ thông tin cụ thể trong văn bản hiện có để trả lời chính xác câu hỏi này. Bạn vui lòng liên hệ phòng chức năng liên quan bên dưới để được giải đáp chính thức.',
+        message: buildSubjectNotFoundMessage(sanitizedQuestion, gen.output.doi_tuong_hoi),
         suggested_contacts: pickRelevantContacts(sanitizedQuestion),
         meta: {
           log_id: logId,
@@ -547,7 +578,8 @@ export async function executeChatbotAskPipeline(
       });
     }
 
-    // All claims failed verification -> never show unverified AI text; show verbatim excerpt + refund!
+    // All claims failed verification (wrong subject, tra_loi_dung_cau_hoi=false, or unverified):
+    // NEVER show wrong-subject excerpts -> return clean "not_found", point to HUP office, and refund quota!
     if (verified.allDropped || verified.verifiedClaims.length === 0) {
       const logId = await writeLog({
         user_tier: input.isAdminTest ? 'admin_test' : input.actor.tier,
@@ -555,7 +587,10 @@ export async function executeChatbotAskPipeline(
         retrieved_chunk_ids: retrievedPolicyChunks.map((c) => c.id),
         model_used: gen.modelUsed,
         fallback_models_tried: gen.modelsTried,
-        status: 'verification_failed_fallback',
+        status:
+          verified.subjectMismatchDropped > 0
+            ? 'not_found_subject_mismatch'
+            : 'verification_failed_not_found',
         total_claims: verified.totalClaims,
         dropped_claims: verified.droppedClaims,
         verification_passed: false,
@@ -567,15 +602,11 @@ export async function executeChatbotAskPipeline(
       });
 
       return await refundAndReturn({
-        status: 'fallback_excerpts',
+        status: 'not_found',
         claims: [],
-        citations: buildFallbackExcerptsCitations(retrievedPolicyChunks),
-        conflict_notes: retrieval.conflictNotes.map((n) => ({
-          title: n.title,
-          note_text: n.note_text,
-        })),
-        message:
-          'Mình chưa kiểm chứng được hoàn toàn câu trả lời tự động nên hiển thị nguyên văn các đoạn quy định liên quan để bạn kiểm tra chính xác (lượt hỏi đã được hoàn lại):',
+        citations: [],
+        message: buildSubjectNotFoundMessage(sanitizedQuestion, gen.output.doi_tuong_hoi),
+        suggested_contacts: pickRelevantContacts(sanitizedQuestion),
         meta: {
           log_id: logId,
           conversation_id: input.conversationId ?? null,

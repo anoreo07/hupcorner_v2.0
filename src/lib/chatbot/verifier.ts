@@ -9,12 +9,18 @@ import {
   normalizeForQuoteMatch,
   normalizeUnicodeNFC,
 } from './text-utils';
+import {
+  checkClaimSubjectMatch,
+  detectSubjectsInQuestion,
+  isChunkCompatibleWithSubjects,
+} from './subject-guard';
 
 export interface VerificationReport {
   verifiedClaims: VerifiedClaim[];
   citations: CitationMetadata[];
   totalClaims: number;
   droppedClaims: number;
+  subjectMismatchDropped: number;
   droppedReasons: string[];
   allDropped: boolean;
 }
@@ -67,11 +73,13 @@ export function verifyModelOutput(
   const chunkMap = new Map<string, PolicyChunk>(retrievedChunks.map((c) => [c.id, c]));
   const hasQd976InContext = retrievedChunks.some((c) => c.doc_id === 'qd-976');
   const questionNumbers = new Set(extractNormalizedNumbers(question));
+  const questionSubjects = detectSubjectsInQuestion(question);
 
   const citationKeyToIndex = new Map<string, number>();
   const citations: CitationMetadata[] = [];
   const verifiedClaims: VerifiedClaim[] = [];
   const droppedReasons: string[] = [];
+  let subjectMismatchDropped = 0;
 
   const claims = Array.isArray(output?.claims) ? output.claims.slice(0, 5) : [];
 
@@ -83,8 +91,29 @@ export function verifyModelOutput(
       continue;
     }
 
+    // Rule 0a: Model itself marked claim as NOT answering the user's question
+    if (claim?.tra_loi_dung_cau_hoi === false) {
+      subjectMismatchDropped += 1;
+      droppedReasons.push(`claim#${idx + 1}: tra_loi_dung_cau_hoi=false`);
+      continue;
+    }
+
+    // Rule 0b: Subject alignment between question / doi_tuong_hoi and doi_tuong_nguon / claimText
+    const subjectCheck = checkClaimSubjectMatch({
+      question,
+      doiTuongHoi: output?.doi_tuong_hoi,
+      doiTuongNguon: claim?.doi_tuong_nguon,
+      claimText: cleanText,
+    });
+    if (!subjectCheck.ok) {
+      subjectMismatchDropped += 1;
+      droppedReasons.push(`claim#${idx + 1}: ${subjectCheck.reason}`);
+      continue;
+    }
+
     const rawSources = Array.isArray(claim?.sources) ? claim.sources : [];
     const validSources: Array<{ chunk: PolicyChunk; quote: string }> = [];
+    let hadSubjectIncompatibleSource = false;
 
     for (const src of rawSources) {
       if (!src || typeof src.chunk_id !== 'string' || typeof src.quote !== 'string') continue;
@@ -92,12 +121,21 @@ export function verifyModelOutput(
       if (!chunk) continue; // Rule 1: unknown chunk_id
       if (chunk.status === 'superseded') continue; // Rule 4: never superseded
       if (chunk.status === 'transitional' && !hasQd976InContext) continue; // Rule 4: transitional must pair with qd-976
+      if (!isChunkCompatibleWithSubjects(chunk, questionSubjects).compatible) {
+        hadSubjectIncompatibleSource = true;
+        continue; // Rule 0c: source chunk is about a different confusable subject
+      }
       if (!quoteMatchesChunk(src.quote, chunk.content)) continue; // Rule 2: verbatim quote match
       validSources.push({ chunk, quote: normalizeUnicodeNFC(src.quote) });
     }
 
     if (validSources.length === 0) {
-      droppedReasons.push(`claim#${idx + 1}: no valid verified source/quote`);
+      if (hadSubjectIncompatibleSource) {
+        subjectMismatchDropped += 1;
+        droppedReasons.push(`claim#${idx + 1}: source chunk subject mismatch`);
+      } else {
+        droppedReasons.push(`claim#${idx + 1}: no valid verified source/quote`);
+      }
       continue;
     }
 
@@ -168,6 +206,7 @@ export function verifyModelOutput(
     citations,
     totalClaims: claims.length,
     droppedClaims: claims.length - verifiedClaims.length,
+    subjectMismatchDropped,
     droppedReasons,
     allDropped: claims.length > 0 && verifiedClaims.length === 0,
   };

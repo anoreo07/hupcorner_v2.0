@@ -114,8 +114,19 @@ export interface QuotaStatusSnapshot {
   reset_at_vn: string;
 }
 
+export interface AntiAbuseRateResult {
+  allowed: boolean;
+  reason?: 'RATE_LIMIT_MINUTE' | 'RATE_LIMIT_DAILY_TOTAL';
+  used: number;
+}
+
 export interface QuotaStore {
   getDailyUsed(subjectKey: string, quotaDateVn: string, now: Date): Promise<number>;
+  checkAndRecordAntiAbuseRate(
+    subjectKey: string,
+    quotaDateVn: string,
+    now: Date
+  ): Promise<AntiAbuseRateResult>;
   reserve(input: ReserveQuotaInput): Promise<ReserveQuotaResult>;
   commit(reservationId: string, cachedResponse?: any): Promise<{ used: number }>;
   refund(reservationId: string, cachedResponse?: any): Promise<{ used: number }>;
@@ -137,6 +148,50 @@ export function createSupabaseQuotaStore(): QuotaStore {
         return Number(data?.used_count) || 0;
       } catch {
         return 0;
+      }
+    },
+
+    async checkAndRecordAntiAbuseRate(
+      subjectKey: string,
+      quotaDateVn: string,
+      now: Date
+    ): Promise<AntiAbuseRateResult> {
+      const minuteBucket = Math.floor(now.getTime() / 60_000);
+      try {
+        const supabase = getSupabaseAdmin();
+        const { data } = await (supabase.from('chatbot_daily_quotas') as any)
+          .select('used_count, total_requests_today, minute_bucket, minute_requests')
+          .eq('subject_key', subjectKey)
+          .eq('quota_date_vn', quotaDateVn)
+          .maybeSingle();
+
+        const used = Number(data?.used_count) || 0;
+        const totalToday = Number(data?.total_requests_today) || 0;
+        const prevBucket = Number(data?.minute_bucket) || 0;
+        const minuteReqs = prevBucket === minuteBucket ? Number(data?.minute_requests) || 0 : 0;
+
+        if (minuteReqs >= MAX_REQUESTS_PER_MINUTE) {
+          return { allowed: false, reason: 'RATE_LIMIT_MINUTE', used };
+        }
+        if (totalToday >= MAX_REQUESTS_PER_DAY_TOTAL) {
+          return { allowed: false, reason: 'RATE_LIMIT_DAILY_TOTAL', used };
+        }
+
+        await (supabase.from('chatbot_daily_quotas') as any).upsert(
+          {
+            subject_key: subjectKey,
+            quota_date_vn: quotaDateVn,
+            used_count: used,
+            total_requests_today: totalToday + 1,
+            minute_bucket: minuteBucket,
+            minute_requests: minuteReqs + 1,
+            updated_at: now.toISOString(),
+          },
+          { onConflict: 'subject_key,quota_date_vn' }
+        );
+        return { allowed: true, used };
+      } catch {
+        return { allowed: true, used: 0 };
       }
     },
 
@@ -238,6 +293,35 @@ export function createInMemoryQuotaStore(): QuotaStore {
     async getDailyUsed(subjectKey: string, quotaDateVn: string, now: Date): Promise<number> {
       expireStale(now.getTime());
       return daily.get(`${subjectKey}::${quotaDateVn}`)?.used ?? 0;
+    },
+
+    async checkAndRecordAntiAbuseRate(
+      subjectKey: string,
+      quotaDateVn: string,
+      now: Date
+    ): Promise<AntiAbuseRateResult> {
+      const nowMs = now.getTime();
+      expireStale(nowMs);
+      const dKey = `${subjectKey}::${quotaDateVn}`;
+      const minuteBucket = Math.floor(nowMs / 60_000);
+      let row = daily.get(dKey);
+      if (!row) {
+        row = { used: 0, totalToday: 0, minuteBucket, minuteCount: 0 };
+        daily.set(dKey, row);
+      }
+      if (row.minuteBucket !== minuteBucket) {
+        row.minuteBucket = minuteBucket;
+        row.minuteCount = 0;
+      }
+      if (row.minuteCount >= MAX_REQUESTS_PER_MINUTE) {
+        return { allowed: false, reason: 'RATE_LIMIT_MINUTE', used: row.used };
+      }
+      if (row.totalToday >= MAX_REQUESTS_PER_DAY_TOTAL) {
+        return { allowed: false, reason: 'RATE_LIMIT_DAILY_TOTAL', used: row.used };
+      }
+      row.totalToday += 1;
+      row.minuteCount += 1;
+      return { allowed: true, used: row.used };
     },
 
     async reserve(input: ReserveQuotaInput): Promise<ReserveQuotaResult> {

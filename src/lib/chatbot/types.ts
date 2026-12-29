@@ -95,12 +95,15 @@ export interface ClaimSource {
 export interface ModelClaim {
   text: string;
   sources: ClaimSource[];
+  doi_tuong_nguon?: string | null;
+  tra_loi_dung_cau_hoi?: boolean;
 }
 
 export type ModelAnswerStatus = 'answered' | 'partial' | 'not_found' | 'refused';
 
 export interface StructuredModelOutput {
   status: ModelAnswerStatus;
+  doi_tuong_hoi?: string | null;
   claims: ModelClaim[];
   need_info: string | null;
 }
@@ -133,6 +136,7 @@ export interface ChatbotAskResponse {
     | 'partial'
     | 'not_found'
     | 'refused'
+    | 'smalltalk'
     | 'crisis'
     | 'fallback_excerpts'
     | 'disabled'

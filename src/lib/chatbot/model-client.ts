@@ -239,12 +239,15 @@ export function buildUserPromptPayload(
   const formatInstruction = useDelimiterFormat
     ? `\nHãy trả lời ĐÚNG định dạng phân cách sau (không viết thêm văn bản ngoài khung):
 STATUS: answered | partial | not_found | refused
+DOI_TUONG_HOI: <đối tượng cụ thể câu hỏi đang hỏi>
 NEED_INFO: <thông tin cần hỏi thêm hoặc NONE>
 CLAIM_START
+DOI_TUONG_NGUON: <đối tượng cụ thể mà đoạn nguồn quy định>
+TRA_LOI_DUNG_CAU_HOI: true | false
 TEXT: <một ý trả lời ngắn gọn>
 SOURCE: <CHUNK_ID> ||| <trích nguyên văn ngắn từ đúng CHUNK_ID đó>
 CLAIM_END`
-    : `\nHãy trả về JSON đúng schema gồm "status", "claims" (mỗi claim có "text" và "sources": [{ "chunk_id", "quote" }]), và "need_info".`;
+    : `\nHãy trả về JSON đúng schema gồm "status", "doi_tuong_hoi", "claims" (mỗi claim có "text", "doi_tuong_nguon", "tra_loi_dung_cau_hoi", và "sources": [{ "chunk_id", "quote" }]), và "need_info". Nguồn nói về đối tượng khác thì không dùng, dù nội dung gần giống; nếu không còn nguồn phù hợp thì đặt status là "not_found".`;
 
   return `<van_ban>\n${docBlocks.join('\n\n')}\n</van_ban>${notesBlock}\n\n<cau_hoi>\n${redactedQuestion}\n</cau_hoi>${formatInstruction}`;
 }
@@ -269,9 +272,29 @@ export function parseModelStructuredText(rawText: string): StructuredModelOutput
         const validStatus = ['answered', 'partial', 'not_found', 'refused'].includes(parsed.status)
           ? parsed.status
           : 'partial';
+        const parsedClaims: StructuredModelOutput['claims'] = Array.isArray(parsed.claims)
+          ? parsed.claims.map((c: any) => ({
+              text: typeof c?.text === 'string' ? c.text : '',
+              sources: Array.isArray(c?.sources) ? c.sources : [],
+              doi_tuong_nguon:
+                typeof c?.doi_tuong_nguon === 'string' && c.doi_tuong_nguon.trim()
+                  ? c.doi_tuong_nguon.trim()
+                  : null,
+              tra_loi_dung_cau_hoi:
+                typeof c?.tra_loi_dung_cau_hoi === 'boolean'
+                  ? c.tra_loi_dung_cau_hoi
+                  : typeof c?.tra_loi_dung_cau_hoi === 'string'
+                    ? c.tra_loi_dung_cau_hoi.trim().toLowerCase() !== 'false'
+                    : undefined,
+            }))
+          : [];
         return {
           status: validStatus,
-          claims: Array.isArray(parsed.claims) ? parsed.claims : [],
+          doi_tuong_hoi:
+            typeof parsed.doi_tuong_hoi === 'string' && parsed.doi_tuong_hoi.trim()
+              ? parsed.doi_tuong_hoi.trim()
+              : null,
+          claims: parsedClaims,
           need_info: typeof parsed.need_info === 'string' && parsed.need_info.trim() ? parsed.need_info.trim() : null,
         };
       }
@@ -282,12 +305,15 @@ export function parseModelStructuredText(rawText: string): StructuredModelOutput
 
   // Attempt 2: Delimiter format (Gemma 4 reliable fallback)
   const statusMatch = trimmed.match(/STATUS:\s*(answered|partial|not_found|refused)/i);
+  const doiTuongHoiMatch = trimmed.match(/DOI_TUONG_HOI:\s*([^\n]+)/i);
   const needInfoMatch = trimmed.match(/NEED_INFO:\s*([^\n]+)/i);
   const claims: StructuredModelOutput['claims'] = [];
 
   for (const block of trimmed.matchAll(/CLAIM_START([\s\S]*?)CLAIM_END/gi)) {
     const body = block[1];
-    const textMatch = body.match(/TEXT:\s*([\s\S]*?)(?=\nSOURCE:|$)/i);
+    const doiTuongNguonMatch = body.match(/DOI_TUONG_NGUON:\s*([^\n]+)/i);
+    const matchesQuestionMatch = body.match(/TRA_LOI_DUNG_CAU_HOI:\s*(true|false)/i);
+    const textMatch = body.match(/TEXT:\s*([\s\S]*?)(?=\nSOURCE:|\nDOI_TUONG_NGUON:|\nTRA_LOI_DUNG_CAU_HOI:|$)/i);
     if (!textMatch) continue;
     const sources: Array<{ chunk_id: string; quote: string }> = [];
     for (const sm of body.matchAll(/SOURCE:\s*([^\n|]+?)\s*\|\|\|\s*([^\n]+)/gi)) {
@@ -299,13 +325,19 @@ export function parseModelStructuredText(rawText: string): StructuredModelOutput
     claims.push({
       text: textMatch[1].trim(),
       sources,
+      doi_tuong_nguon: doiTuongNguonMatch?.[1]?.trim() || null,
+      tra_loi_dung_cau_hoi: matchesQuestionMatch
+        ? matchesQuestionMatch[1].toLowerCase() === 'true'
+        : undefined,
     });
   }
 
   if (statusMatch || claims.length > 0) {
     const rawNeed = needInfoMatch?.[1]?.trim() || '';
+    const rawHoi = doiTuongHoiMatch?.[1]?.trim() || '';
     return {
       status: (statusMatch?.[1]?.toLowerCase() as StructuredModelOutput['status']) || 'partial',
+      doi_tuong_hoi: rawHoi && !/^(none|null)$/i.test(rawHoi) ? rawHoi : null,
       claims,
       need_info: rawNeed && !/^(none|null|không|khong)$/i.test(rawNeed) ? rawNeed : null,
     };

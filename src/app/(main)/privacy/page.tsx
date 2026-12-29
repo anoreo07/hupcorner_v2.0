@@ -181,7 +181,7 @@ export default function PrivacyPolicyPage() {
                 </p>
                 <ul className="space-y-2 list-disc pl-5">
                   <li>
-                    <strong>Gửi nội dung tới API Google (gói miễn phí):</strong> Câu hỏi của bạn được gửi tới các mô hình Google Gemini / Gemma để tạo câu trả lời có trích dẫn. Theo điều khoản gói miễn phí của Google, nội dung gửi qua API có thể được Google sử dụng để cải tiến sản phẩm và có thể có nhân sự rà soát.
+                    <strong>Gửi nội dung tới AI:</strong> Câu hỏi của bạn được gửi tới các mô hình Google Gemini / Gemma để tạo câu trả lời có trích dẫn. Theo điều khoản gói miễn phí của Google, nội dung gửi qua API có thể được Google sử dụng để cải tiến sản phẩm và có thể có nhân sự rà soát.
                   </li>
                   <li>
                     <strong>Che thông tin cá nhân trước khi gửi:</strong> Hệ thống tự động che mã sinh viên, email, số điện thoại, CCCD/CMND và số tài khoản ngân hàng trước khi gọi API Google và trước khi ghi nhật ký; đồng thời <strong>không</strong> gửi tên, email hay mã tài khoản của bạn sang Google. Tuy nhiên, bạn không nên chủ động nhập dữ liệu cá nhân nhạy cảm vào khung chat.

@@ -87,7 +87,7 @@ export const EMBEDDING_MODEL_CONFIG = {
   timeoutMs: 6_000,
 } as const;
 
-export const SYSTEM_PROMPT_VERSION = 'v1.0';
+export const SYSTEM_PROMPT_VERSION = 'v1.1';
 export const CONSENT_VERSION = 'v1.0';
 
 /**
@@ -110,7 +110,9 @@ Quy tắc:
 7. Văn bản không đủ thì status là "partial" hoặc "not_found" và nói rõ thiếu gì.
 8. Trả lời thẳng câu hỏi trước, bằng tiếng Việt, ngắn gọn, thân thiện, xưng "mình", gọi "bạn".
    Tối đa 5 ý.
-9. Mức ghi là "dự kiến" thì phải giữ chữ "dự kiến".`;
+9. Mức ghi là "dự kiến" thì phải giữ chữ "dự kiến".
+10. Xác định rõ đối tượng người dùng đang hỏi vào "doi_tuong_hoi". Với mỗi ý trả lời, ghi rõ đối tượng nguồn đang quy định vào "doi_tuong_nguon" và đánh dấu "tra_loi_dung_cau_hoi" (true/false). Nguồn nói về đối tượng khác thì không dùng, dù nội dung gần giống. Không còn nguồn phù hợp thì status là "not_found".
+11. Nếu câu hỏi chung chung (ví dụ "khiếu nại điểm thế nào?") không nêu rõ loại cụ thể, hãy nêu rõ từng loại có trong văn bản và ghi đầy đủ tên từng loại.`;
 
 export const RESPONSE_JSON_SCHEMA = {
   type: 'OBJECT',
@@ -119,12 +121,17 @@ export const RESPONSE_JSON_SCHEMA = {
       type: 'STRING',
       enum: ['answered', 'partial', 'not_found', 'refused'],
     },
+    doi_tuong_hoi: {
+      type: 'STRING',
+    },
     claims: {
       type: 'ARRAY',
       items: {
         type: 'OBJECT',
         properties: {
           text: { type: 'STRING' },
+          doi_tuong_nguon: { type: 'STRING' },
+          tra_loi_dung_cau_hoi: { type: 'BOOLEAN' },
           sources: {
             type: 'ARRAY',
             items: {
@@ -137,7 +144,7 @@ export const RESPONSE_JSON_SCHEMA = {
             },
           },
         },
-        required: ['text', 'sources'],
+        required: ['text', 'doi_tuong_nguon', 'tra_loi_dung_cau_hoi', 'sources'],
       },
     },
     need_info: {
@@ -145,7 +152,7 @@ export const RESPONSE_JSON_SCHEMA = {
       nullable: true,
     },
   },
-  required: ['status', 'claims', 'need_info'],
+  required: ['status', 'doi_tuong_hoi', 'claims', 'need_info'],
 } as const;
 
 export const HUP_OFFICE_CONTACTS = {

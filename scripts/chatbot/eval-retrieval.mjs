@@ -27,6 +27,7 @@ execFileSync(
     '--skipLibCheck',
     'src/lib/chatbot/types.ts',
     'src/lib/chatbot/text-utils.ts',
+    'src/lib/chatbot/subject-guard.ts',
     'src/lib/chatbot/retrieval.ts',
   ],
   { stdio: 'inherit' }
