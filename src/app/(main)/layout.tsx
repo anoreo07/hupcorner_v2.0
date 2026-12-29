@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import { Header } from '@/components/layout/header';
 import { Sidebar } from '@/components/layout/sidebar';
 import { Footer } from '@/components/layout/footer';
+import { FloatingPolicyChat } from '@/components/chatbot/floating-policy-chat';
 
 export default function MainLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -29,6 +30,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
       <div className="relative z-10">
         <Footer />
       </div>
+      <FloatingPolicyChat />
     </div>
   );
 }

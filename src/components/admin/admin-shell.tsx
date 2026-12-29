@@ -15,6 +15,7 @@ import {
   Megaphone,
   MessageSquareText,
   CalendarHeart,
+  Bot,
   ExternalLink,
   LogOut,
   Menu,
@@ -58,6 +59,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/exam-prep/upload', label: 'Đề cương ôn thi', icon: ClipboardList },
       { href: '/admin/notifications', label: 'Quản lý thông báo', icon: Megaphone },
       { href: '/admin/events', label: 'Mùa sự kiện', icon: CalendarHeart },
+      { href: '/admin/chatbot', label: 'Trợ lý AI Quy chế', icon: Bot },
     ],
   },
   {

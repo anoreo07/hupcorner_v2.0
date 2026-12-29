@@ -4,7 +4,7 @@ import { Shield, Mail, Trash2, ArrowRight, Lock, Database, UserCheck } from 'luc
 
 export const metadata = metaObject('Chính sách bảo mật');
 
-const LAST_UPDATED = '18/12/2026';
+const LAST_UPDATED = '29/12/2026';
 
 export default function PrivacyPolicyPage() {
   return (
@@ -163,6 +163,41 @@ export default function PrivacyPolicyPage() {
 
             <hr className="border-t border-ink/20" />
 
+            {/* 07 — AI Policy Chatbot Privacy Notice (marked for site owner review before publishing) */}
+            <div id="tro-ly-ai" className="scroll-mt-28">
+              <div className="flex flex-wrap items-center gap-2 mb-2">
+                <p className="card-number">MỤC 07</p>
+                <span className="font-mono text-[10px] uppercase tracking-[0.14em] px-2 py-0.5 border border-amber-700 bg-amber-50 text-amber-900">
+                  Cần chủ web rà soát trước khi công bố chính thức
+                </span>
+              </div>
+              <h2 className="font-serif text-heading-3 font-bold text-ink mb-4">
+                Dữ liệu khi sử dụng Trợ lý AI hỏi đáp quy chế
+              </h2>
+              <div className="space-y-3 text-body text-ink-light leading-relaxed">
+                <p>
+                  Khi bạn sử dụng tính năng <strong>Trợ lý AI hỏi đáp quy chế HUP Corner</strong> (tại trang{' '}
+                  <Link href="/policy-assistant" className="underline hover:text-red">/policy-assistant</Link> hoặc nút nổi trên web):
+                </p>
+                <ul className="space-y-2 list-disc pl-5">
+                  <li>
+                    <strong>Gửi nội dung tới API Google (gói miễn phí):</strong> Câu hỏi của bạn được gửi tới các mô hình Google Gemini / Gemma để tạo câu trả lời có trích dẫn. Theo điều khoản gói miễn phí của Google, nội dung gửi qua API có thể được Google sử dụng để cải tiến sản phẩm và có thể có nhân sự rà soát.
+                  </li>
+                  <li>
+                    <strong>Che thông tin cá nhân trước khi gửi:</strong> Hệ thống tự động che mã sinh viên, email, số điện thoại, CCCD/CMND và số tài khoản ngân hàng trước khi gọi API Google và trước khi ghi nhật ký; đồng thời <strong>không</strong> gửi tên, email hay mã tài khoản của bạn sang Google. Tuy nhiên, bạn không nên chủ động nhập dữ liệu cá nhân nhạy cảm vào khung chat.
+                  </li>
+                  <li>
+                    <strong>Nhật ký &amp; thời hạn lưu trữ:</strong> Hệ thống lưu câu hỏi đã che, danh sách đoạn văn bản được trích dẫn, tên model, thời gian phản hồi, số token và kết quả kiểm chứng trong tối đa <strong>30 ngày</strong> rồi tự động xóa. Hệ thống <strong>không lưu địa chỉ IP dạng thô</strong> (chỉ dùng giá trị băm HMAC để chống lạm dụng lượt khách).
+                  </li>
+                  <li>
+                    <strong>Quyền kiểm soát của bạn:</strong> Bạn có thể xóa toàn bộ lịch sử trò chuyện của mình bất kỳ lúc nào bằng nút xóa lịch sử trong hộp thoại chat. Tính năng chỉ dành cho người dùng từ <strong>18 tuổi trở lên</strong> và câu trả lời chỉ mang tính tham khảo.
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <hr className="border-t border-ink/20" />
+
             {/* 06 */}
             <div id="lien-he" className="scroll-mt-28">
               <p className="card-number mb-2">MỤC 06</p>
@@ -239,6 +274,7 @@ export default function PrivacyPolicyPage() {
                 <a href="#muc-dich-su-dung" className="block text-ink-light hover:text-red transition-colors">03. Mục đích sử dụng dữ liệu</a>
                 <a href="#cam-ket-chia-se" className="block text-ink-light hover:text-red transition-colors">04. Cam kết không chia sẻ bên thứ ba</a>
                 <a href="#quyen-nguoi-dung" className="block text-ink-light hover:text-red transition-colors">05. Quyền kiểm soát &amp; Xóa dữ liệu</a>
+                <a href="#tro-ly-ai" className="block text-ink-light hover:text-red transition-colors">07. Trợ lý AI hỏi đáp quy chế</a>
                 <a href="#lien-he" className="block text-ink-light hover:text-red transition-colors">06. Liên hệ &amp; Cập nhật</a>
               </nav>
             </div>
