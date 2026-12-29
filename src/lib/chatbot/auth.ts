@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server';
-import { getAuthToken } from '@/lib/auth-token';
-import { isAdminRole, isValidUuid } from '@/lib/auth-helpers';
-import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
+import { getAuthToken } from '../auth-token';
+import { isAdminRole, isValidUuid } from '../auth-helpers';
+import { getSupabaseAdmin } from '../supabaseAdmin';
 
 export type ChatbotUserTier = 'guest' | 'user' | 'pharmacy_student';
 

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
+import { getSupabaseAdmin } from '../supabaseAdmin';
 import type { ConflictNote, PolicyChunk, PolicyDocument } from './types';
 
 export const DEFAULT_CONFLICT_NOTES: ConflictNote[] = [

@@ -1,4 +1,4 @@
-import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
+import { getSupabaseAdmin } from '../supabaseAdmin';
 import type { ConflictNote, PolicyChunk, StructuredModelOutput } from './types';
 import type { ChatbotUserTier } from './auth';
 import {

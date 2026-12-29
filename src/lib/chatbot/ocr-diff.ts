@@ -39,9 +39,9 @@ export function compareOcrPasses(pass1Raw: string, pass2Raw: string): OcrDiffIte
       });
     }
 
-    // 2. Article / Clause numbers
-    const a1 = extractPatterns(l1, /\b(?:điều|khoản|phụ lục)\s+\d+\b/gi);
-    const a2 = extractPatterns(l2, /\b(?:điều|khoản|phụ lục)\s+\d+\b/gi);
+    // 2. Article / Clause numbers (Unicode-safe word boundaries for Vietnamese)
+    const a1 = extractPatterns(l1, /(?:^|[^\p{L}\p{N}])(?:điều|khoản|phụ lục)\s+\d+(?=$|[^\p{L}\p{N}])/giu);
+    const a2 = extractPatterns(l2, /(?:^|[^\p{L}\p{N}])(?:điều|khoản|phụ lục)\s+\d+(?=$|[^\p{L}\p{N}])/giu);
     if (a1.join('|') !== a2.join('|')) {
       diffs.push({
         kind: 'article',
@@ -63,8 +63,8 @@ export function compareOcrPasses(pass1Raw: string, pass2Raw: string): OcrDiffIte
       });
     }
 
-    // 4. Negations ("không", "chưa", "trừ")
-    const negRe = /\b(không|chưa|ngoại trừ|trừ trường hợp|cấm|bãi bỏ)\b/gi;
+    // 4. Negations ("không", "chưa", "trừ") — Unicode-safe boundaries
+    const negRe = /(?:^|[^\p{L}\p{N}])(không|chưa|ngoại trừ|trừ trường hợp|cấm|bãi bỏ)(?=$|[^\p{L}\p{N}])/giu;
     const neg1 = extractPatterns(l1, negRe);
     const neg2 = extractPatterns(l2, negRe);
     if (neg1.join('|') !== neg2.join('|')) {

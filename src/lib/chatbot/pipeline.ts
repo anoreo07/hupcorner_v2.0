@@ -1,4 +1,4 @@
-import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
+import { getSupabaseAdmin } from '../supabaseAdmin';
 import type { ChatbotActor } from './auth';
 import type {
   ChatbotAskResponse,

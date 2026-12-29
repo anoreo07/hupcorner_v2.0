@@ -60,9 +60,9 @@ function comparePasses(pass1, pass2) {
 
     for (const [kind, re] of [
       ['date', /\b\d{1,2}\/\d{1,2}(?:\/\d{4})?\b/g],
-      ['article', /\b(?:điều|khoản|phụ lục)\s+\d+\b/gi],
+      ['article', /(?:^|[^\p{L}\p{N}])(?:điều|khoản|phụ lục)\s+\d+(?=$|[^\p{L}\p{N}])/giu],
       ['number', /\b\d+(?:[.,]\d+)?%?\b/g],
-      ['negation', /\b(không|chưa|ngoại trừ|trừ trường hợp|cấm|bãi bỏ)\b/gi],
+      ['negation', /(?:^|[^\p{L}\p{N}])(không|chưa|ngoại trừ|trừ trường hợp|cấm|bãi bỏ)(?=$|[^\p{L}\p{N}])/giu],
     ]) {
       const g1 = grab(a, re);
       const g2 = grab(b, re);

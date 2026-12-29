@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { NextRequest, NextResponse } from 'next/server';
-import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
+import { getSupabaseAdmin } from '../supabaseAdmin';
 import { getNextVietnamMidnightIso, getVietnamDateString } from './config';
 import type { ChatbotActor } from './auth';
 
