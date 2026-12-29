@@ -183,7 +183,7 @@ function splitRegulationByArticles({
       khoan: null,
       trang_pdf: pagesWithNumbers[0]?.page || null,
       page_image_path: pagesWithNumbers[0]?.page
-        ? `/policy-pages/${doc.parent_doc_id || doc.doc_id}/page-${pagesWithNumbers[0].page}.png`
+        ? `/policy-pages/${doc.parent_doc_id || doc.doc_id}/page-${pagesWithNumbers[0].page}.jpg`
         : null,
       url_nguon: doc.url_nguon,
       doi_tuong_ap_dung: doc.doi_tuong_ap_dung || 'Sinh viên trình độ đại học HUP',
@@ -267,7 +267,7 @@ function splitRegulationByArticles({
           khoan: khoanLabel,
           trang_pdf: startPage,
           page_image_path: startPage
-            ? `/policy-pages/${doc.parent_doc_id || doc.doc_id}/page-${startPage}.png`
+            ? `/policy-pages/${doc.parent_doc_id || doc.doc_id}/page-${startPage}.jpg`
             : null,
           url_nguon: doc.url_nguon,
           doi_tuong_ap_dung: doc.doi_tuong_ap_dung || 'Sinh viên trình độ đại học HUP',
@@ -310,7 +310,7 @@ function splitRegulationByArticles({
         khoan: null,
         trang_pdf: startPage,
         page_image_path: startPage
-          ? `/policy-pages/${doc.parent_doc_id || doc.doc_id}/page-${startPage}.png`
+          ? `/policy-pages/${doc.parent_doc_id || doc.doc_id}/page-${startPage}.jpg`
           : null,
         url_nguon: doc.url_nguon,
         doi_tuong_ap_dung: doc.doi_tuong_ap_dung || 'Sinh viên trình độ đại học HUP',
@@ -359,7 +359,7 @@ function makeManualChunk({
     khoan,
     trang_pdf,
     page_image_path: trang_pdf
-      ? `/policy-pages/${doc.parent_doc_id || doc.doc_id}/page-${trang_pdf}.png`
+      ? `/policy-pages/${doc.parent_doc_id || doc.doc_id}/page-${trang_pdf}.jpg`
       : null,
     url_nguon: doc.url_nguon,
     doi_tuong_ap_dung: doc.doi_tuong_ap_dung || 'Sinh viên trình độ đại học HUP',
