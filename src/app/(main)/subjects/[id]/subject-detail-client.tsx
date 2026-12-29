@@ -317,47 +317,26 @@ export default function SubjectDetailClient({ subject, documents }: SubjectDetai
       </Link>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16">
-        {/* Left: Subject Info (preserved exactly) */}
-        <section className="lg:col-span-4 space-y-8 lg:sticky lg:top-24 self-start">
+        {/* Left: Clean Subject Summary Card (unique subject name only, no code/credits/hours) */}
+        <section className="lg:col-span-4 space-y-6 lg:sticky lg:top-24 self-start">
           <div className="card p-8">
-            <p className="label-mono mb-2">Thông tin môn học</p>
-            <h1 className="document-title text-ink mb-8">{subject.name}</h1>
-
-            <div className="space-y-5">
-              <InfoRow label="Mã môn" value={subject.code} />
-              <InfoRow label="Tín chỉ" value={`${subject.credits} tín chỉ`} />
-              <InfoRow
-                label="Tổng tiết"
-                value={`${
-                  subject.theory_hours +
-                  subject.practice_hours +
-                  subject.exercise_hours +
-                  subject.seminar_hours
-                } tiết`}
-              />
-            </div>
-
-            <div className="mt-8 pt-6 border-t border-ink/20">
-              <p className="font-mono text-meta uppercase tracking-[0.15em] text-ink-lighter mb-4">
-                Phân bổ giờ học
-              </p>
-              <div className="grid grid-cols-2 gap-4">
-                {[
-                  { label: 'Lý thuyết', hours: subject.theory_hours },
-                  { label: 'Thực hành', hours: subject.practice_hours },
-                  { label: 'Bài tập', hours: subject.exercise_hours },
-                  { label: 'Seminar', hours: subject.seminar_hours },
-                ].map((item) => (
-                  <div key={item.label} className="border border-ink/20 p-4">
-                    <p className="font-mono text-meta uppercase tracking-[0.1em] text-ink-lighter mb-1">
-                      {item.label}
-                    </p>
-                    <p className="font-serif text-heading-3 font-bold text-red">
-                      {item.hours}
-                      <span className="font-mono text-meta text-ink-lighter ml-1">tiết</span>
-                    </p>
-                  </div>
-                ))}
+            <p className="label-mono mb-2">Môn học</p>
+            <h1 className="document-title text-ink mb-6">{subject.name}</h1>
+            <p className="font-sans text-body-sm text-ink-lighter leading-relaxed">
+              Tổng hợp tài liệu học tập, đề thi, bài giảng và chia sẻ kinh nghiệm thực tế từ sinh viên đã học môn này.
+            </p>
+            <div className="mt-6 pt-5 border-t border-ink/20 grid grid-cols-2 gap-4">
+              <div className="border border-ink/20 bg-paper-light p-3.5">
+                <p className="font-mono text-meta uppercase tracking-[0.1em] text-ink-lighter mb-1">
+                  Tài liệu
+                </p>
+                <p className="font-serif text-heading-3 font-bold text-ink">{documents.length}</p>
+              </div>
+              <div className="border border-ink/20 bg-paper-light p-3.5">
+                <p className="font-mono text-meta uppercase tracking-[0.1em] text-ink-lighter mb-1">
+                  Đánh giá
+                </p>
+                <p className="font-serif text-heading-3 font-bold text-red">{reviews.length}</p>
               </div>
             </div>
           </div>

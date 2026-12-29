@@ -8,6 +8,7 @@ import {
   isValidCourseAcademicYear,
   sanitizeRichTextHtml,
 } from '@/lib/rich-text';
+import { normalizeSubjectNameKey } from '@/lib/subject-folder-matcher';
 import type { CourseReviewPublic, CourseReviewSemester } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
@@ -45,12 +46,31 @@ export async function GET(
     const yearFilter = searchParams.get('academicYear');
 
     const supabaseAdmin = getSupabaseAdmin() as any;
+
+    // Include reviews from any sibling subject rows sharing the same canonical subject name
+    let siblingSubjectIds = [subjectId];
+    const { data: currentSub } = await supabaseAdmin
+      .from('subjects')
+      .select('id, name')
+      .eq('id', subjectId)
+      .maybeSingle();
+    if (currentSub?.name) {
+      const targetKey = normalizeSubjectNameKey(currentSub.name);
+      const { data: allSubs } = await supabaseAdmin.from('subjects').select('id, name');
+      if (Array.isArray(allSubs)) {
+        const matched = allSubs
+          .filter((s: any) => normalizeSubjectNameKey(s.name || '') === targetKey)
+          .map((s: any) => s.id);
+        if (matched.length > 0) siblingSubjectIds = matched;
+      }
+    }
+
     let query = supabaseAdmin
       .from('course_reviews')
       .select(
         'id, subject_id, user_id, semester, academic_year, content_html, is_anonymous, author_name, status, report_count, created_at, updated_at'
       )
-      .eq('subject_id', subjectId)
+      .in('subject_id', siblingSubjectIds)
       .eq('status', 'PUBLISHED')
       .order('created_at', { ascending: false });
 

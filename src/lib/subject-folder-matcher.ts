@@ -31,38 +31,79 @@ export function normalizeMatchText(input: string): string {
     .trim();
 }
 
-export function normalizeSubjectCode(code: string): string {
-  return code
-    .normalize('NFC')
-    .trim()
-    .toUpperCase()
-    .replace(/\s+/g, '');
+/**
+ * Canonical key for grouping duplicate subject rows that share the same name
+ * across different legacy course codes (e.g., Bào chế HDA0101143 & HHA0101123).
+ */
+export function normalizeSubjectNameKey(name: string): string {
+  return normalizeMatchText(name)
+    .replace(/\s*-\s*/g, ' - ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Deduplicates subjects by normalized name so every subject appears exactly once.
+ * Picks a deterministic canonical row (preferring DHA... first, then lowest code/id)
+ * and sorts alphabetically in Vietnamese.
+ */
+export function deduplicateSubjectsByName(subjects: Subject[]): Subject[] {
+  const groups = new Map<string, Subject[]>();
+  for (const s of subjects) {
+    const key = normalizeSubjectNameKey(s.name || '');
+    if (!key) continue;
+    const arr = groups.get(key) || [];
+    arr.push(s);
+    groups.set(key, arr);
+  }
+
+  const unique: Subject[] = [];
+  for (const group of groups.values()) {
+    const sorted = [...group].sort((a, b) => {
+      const aDha = (a.code || '').toUpperCase().startsWith('DHA') ? 0 : 1;
+      const bDha = (b.code || '').toUpperCase().startsWith('DHA') ? 0 : 1;
+      if (aDha !== bDha) return aDha - bDha;
+      const codeCmp = (a.code || '').localeCompare(b.code || '');
+      if (codeCmp !== 0) return codeCmp;
+      return a.id.localeCompare(b.id);
+    });
+    unique.push(sorted[0]);
+  }
+
+  return unique.sort((a, b) => a.name.localeCompare(b.name, 'vi'));
 }
 
 export interface FolderSubjectMatchResult {
-  status: 'matched' | 'ambiguous' | 'unmatched';
-  confidence: 'exact_name_and_code' | 'code_match' | 'unique_name' | 'none';
+  status: 'matched' | 'unmatched';
+  confidence: 'exact_name' | 'contains_name' | 'none';
   subject: Subject | null;
   candidates: Subject[];
   parsedFolderName: string;
   warning?: string;
 }
 
+function containsWholePhrase(haystack: string, needle: string): boolean {
+  if (!haystack || !needle) return false;
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'u');
+  return re.test(haystack);
+}
+
 /**
- * Matches a picked folder name (e.g., "Chủ nghĩa xã hội khoa học - DHA0812052")
- * against the database subjects list.
- *
- * Priority:
- * 1. Exact subject.code token match (uniquely distinguishes subjects with duplicate names across majors).
- * 2. Unique exact normalized subject.name match (only when 1 subject has that name).
- * 3. Ambiguous list when name matches multiple subjects without a disambiguating code.
+ * Matches a picked folder name against unique database subjects purely by subject name.
+ * Examples:
+ * - "Bào chế" -> matches "Bào chế"
+ * - "Chủ nghĩa xã hội khoa học" -> matches "Chủ nghĩa xã hội khoa học"
+ * - "Chủ nghĩa xã hội khoa học - DHA0812052" -> also matches "Chủ nghĩa xã hội khoa học"
  */
 export function matchFolderNameToSubject(
   folderName: string,
   subjects: Subject[]
 ): FolderSubjectMatchResult {
   const cleanedFolder = folderName.normalize('NFC').trim();
-  if (!cleanedFolder || subjects.length === 0) {
+  const uniqueSubjects = deduplicateSubjectsByName(subjects);
+
+  if (!cleanedFolder || uniqueSubjects.length === 0) {
     return {
       status: 'unmatched',
       confidence: 'none',
@@ -72,82 +113,60 @@ export function matchFolderNameToSubject(
     };
   }
 
-  const upperFolder = cleanedFolder.toUpperCase();
-  const normFolder = normalizeMatchText(cleanedFolder);
+  const normFolder = normalizeSubjectNameKey(cleanedFolder);
 
-  // 1. Check exact subject.code match as a standalone alphanumeric token in folderName
-  const codeMatches: Subject[] = [];
-  for (const subject of subjects) {
-    const code = normalizeSubjectCode(subject.code || '');
-    if (code.length < 3) continue;
-    const escaped = code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(`(^|[^A-Z0-9])${escaped}($|[^A-Z0-9])`);
-    if (re.test(upperFolder)) {
-      codeMatches.push(subject);
+  // 1. Exact normalized subject name match (case-insensitive & accent-insensitive)
+  const exactMatch = uniqueSubjects.find(
+    (s) => normalizeSubjectNameKey(s.name) === normFolder
+  );
+  if (exactMatch) {
+    return {
+      status: 'matched',
+      confidence: 'exact_name',
+      subject: exactMatch,
+      candidates: [exactMatch],
+      parsedFolderName: cleanedFolder,
+    };
+  }
+
+  // 2. Folder name with optional trailing suffix like "Tên môn - Ghi chú" or "Tên môn (K77)"
+  const strippedFolder = normalizeSubjectNameKey(
+    cleanedFolder
+      .replace(/\s*[\(\[].*?[\)\]]\s*/g, ' ')
+      .replace(/\s+[-–—_]\s+[A-Za-z0-9\s]+$/, '')
+  );
+  if (strippedFolder && strippedFolder !== normFolder) {
+    const strippedMatch = uniqueSubjects.find(
+      (s) => normalizeSubjectNameKey(s.name) === strippedFolder
+    );
+    if (strippedMatch) {
+      return {
+        status: 'matched',
+        confidence: 'exact_name',
+        subject: strippedMatch,
+        candidates: [strippedMatch],
+        parsedFolderName: cleanedFolder,
+      };
     }
   }
 
-  if (codeMatches.length > 0) {
-    // Prefer longest code match first, then best name match if multiple codes somehow matched
-    const sorted = [...codeMatches].sort((a, b) => {
-      const aName = normalizeMatchText(a.name);
-      const bName = normalizeMatchText(b.name);
-      const aNameHit = aName && normFolder.includes(aName) ? 1 : 0;
-      const bNameHit = bName && normFolder.includes(bName) ? 1 : 0;
-      if (bNameHit !== aNameHit) return bNameHit - aNameHit;
-      return normalizeSubjectCode(b.code).length - normalizeSubjectCode(a.code).length;
-    });
+  // 3. Whole-phrase containment: folder name contains a unique subject's full name
+  //    (longest subject name first so "Hóa hữu cơ 2" wins over "Hóa hữu cơ")
+  const phraseMatches = uniqueSubjects
+    .filter((s) => {
+      const sNorm = normalizeSubjectNameKey(s.name);
+      return sNorm.length >= 3 && containsWholePhrase(normFolder, sNorm);
+    })
+    .sort((a, b) => normalizeSubjectNameKey(b.name).length - normalizeSubjectNameKey(a.name).length);
 
-    const winner = sorted[0];
-    const winnerNameNorm = normalizeMatchText(winner.name);
-    const codeNorm = normalizeMatchText(winner.code);
-
-    // Extract the name portion by stripping the matched code & surrounding separators
-    const namePart = normFolder
-      .replace(new RegExp(`(^|\\s|-)${codeNorm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|\\s|-)`, 'g'), ' ')
-      .replace(/^[\s-]+|[\s-]+$/g, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-
-    const nameMatches =
-      !namePart ||
-      namePart === winnerNameNorm ||
-      winnerNameNorm.includes(namePart) ||
-      namePart.includes(winnerNameNorm);
-
+  if (phraseMatches.length > 0) {
+    const winner = phraseMatches[0];
     return {
       status: 'matched',
-      confidence: nameMatches ? 'exact_name_and_code' : 'code_match',
+      confidence: 'contains_name',
       subject: winner,
-      candidates: sorted,
+      candidates: phraseMatches.slice(0, 5),
       parsedFolderName: cleanedFolder,
-      warning: nameMatches
-        ? undefined
-        : `Khớp mã môn ${winner.code}, nhưng tên thư mục khác tên trong hệ thống ("${winner.name}"). Vui lòng kiểm tra lại trước khi tải lên.`,
-    };
-  }
-
-  // 2. Fallback: exact normalized name match (ONLY unambiguous if exactly 1 subject has that name)
-  const exactNameMatches = subjects.filter((s) => normalizeMatchText(s.name) === normFolder);
-  if (exactNameMatches.length === 1) {
-    return {
-      status: 'matched',
-      confidence: 'unique_name',
-      subject: exactNameMatches[0],
-      candidates: exactNameMatches,
-      parsedFolderName: cleanedFolder,
-    };
-  }
-  if (exactNameMatches.length > 1) {
-    return {
-      status: 'ambiguous',
-      confidence: 'none',
-      subject: null,
-      candidates: exactNameMatches,
-      parsedFolderName: cleanedFolder,
-      warning: `Có ${exactNameMatches.length} môn trùng tên "${exactNameMatches[0].name}" (${exactNameMatches
-        .map((s) => s.code)
-        .join(', ')}). Hãy đặt tên thư mục kèm mã môn (VD: "${exactNameMatches[0].name} - ${exactNameMatches[0].code}") hoặc chọn đúng môn bên dưới.`,
     };
   }
 
@@ -157,7 +176,7 @@ export function matchFolderNameToSubject(
     subject: null,
     candidates: [],
     parsedFolderName: cleanedFolder,
-    warning: `Không tìm thấy môn học khớp với tên thư mục "${cleanedFolder}". Đặt tên theo dạng "Tên môn học - Mã_môn" hoặc chọn thủ công bên dưới.`,
+    warning: `Không tìm thấy môn học khớp với tên thư mục "${cleanedFolder}". Hãy đặt tên thư mục trùng với tên môn học hoặc chọn thủ công bên dưới.`,
   };
 }
 
@@ -248,25 +267,23 @@ export interface FolderGroupPlan<T extends FolderGroupingInputFile = FolderGroup
 }
 
 /**
- * Groups picked directory files into one or more subject folder plans:
- * - If the picked root folder matches a subject (e.g., "Chủ nghĩa xã hội khoa học - DHA0812052/..."),
- *   all valid files inside (including nested subfolders) are grouped into that single subject folder.
- * - If the picked root folder is a container folder holding multiple subject folders
- *   (e.g., "HocKy1/MonA - CODE1/a.pdf", "HocKy1/MonB - CODE2/b.pdf"),
- *   splits automatically by each immediate child folder!
+ * Groups picked directory files into one or more subject folder plans by subject name:
+ * - Single subject folder (e.g., "Bào chế/de_thi.pdf") -> grouped into that single subject.
+ * - Parent container folder with multiple subject folders (e.g., "TaiLieu/Bào chế/a.pdf", "TaiLieu/Hóa sinh/b.pdf")
+ *   -> split automatically by each child folder!
  */
 export function buildFolderUploadPlans<T extends FolderGroupingInputFile>(
   files: T[],
   subjects: Subject[]
 ): FolderGroupPlan<T>[] {
+  const uniqueSubjects = deduplicateSubjectsByName(subjects);
   const nonSystemFiles = files.filter((f) => !isIgnoredSystemFile(f.name, f.relativePath));
   if (nonSystemFiles.length === 0) return [];
 
   const firstRel = nonSystemFiles[0].relativePath || nonSystemFiles[0].name;
   const rootFolder = firstRel.includes('/') ? firstRel.split('/')[0] : firstRel;
-  const rootMatch = matchFolderNameToSubject(rootFolder, subjects);
+  const rootMatch = matchFolderNameToSubject(rootFolder, uniqueSubjects);
 
-  // Check if root folder itself matches a subject OR has files directly inside it without matching child subject folders
   const childFolderNames = new Set<string>();
   for (const f of nonSystemFiles) {
     const parts = (f.relativePath || f.name).split('/');
@@ -276,11 +293,9 @@ export function buildFolderUploadPlans<T extends FolderGroupingInputFile>(
   }
 
   const matchedChildFolders = Array.from(childFolderNames).filter(
-    (name) => matchFolderNameToSubject(name, subjects).status !== 'unmatched'
+    (name) => matchFolderNameToSubject(name, uniqueSubjects).status === 'matched'
   );
 
-  // Multi-subject parent container mode ONLY when root itself didn't match a subject
-  // AND at least one child subfolder matched a subject
   if (rootMatch.status === 'unmatched' && matchedChildFolders.length > 0) {
     const byChild = new Map<string, T[]>();
     for (const f of nonSystemFiles) {
@@ -302,7 +317,7 @@ export function buildFolderUploadPlans<T extends FolderGroupingInputFile>(
       }
       plans.push({
         folderName,
-        match: matchFolderNameToSubject(folderName, subjects),
+        match: matchFolderNameToSubject(folderName, uniqueSubjects),
         validFiles,
         skippedFiles,
       });
@@ -310,7 +325,6 @@ export function buildFolderUploadPlans<T extends FolderGroupingInputFile>(
     return plans;
   }
 
-  // Single subject folder mode (primary case)
   const validFiles: T[] = [];
   const skippedFiles: Array<{ file: T; reason: string }> = [];
   for (const f of nonSystemFiles) {

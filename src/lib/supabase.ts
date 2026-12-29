@@ -1,4 +1,8 @@
 import { supabase } from './supabaseClient';
+import {
+  deduplicateSubjectsByName,
+  normalizeSubjectNameKey,
+} from './subject-folder-matcher';
 import type {
   Major,
   DocumentWithMajor,
@@ -22,7 +26,7 @@ export async function getMajors(): Promise<Major[]> {
 export async function getSubjects(): Promise<Subject[]> {
   const { data, error } = await supabase.from('subjects').select('*').order('name');
   if (error) throw error;
-  return (data || []) as Subject[];
+  return deduplicateSubjectsByName((data || []) as Subject[]);
 }
 
 export async function getSubjectById(id: string): Promise<Subject | null> {
@@ -416,23 +420,36 @@ export async function getDocumentsByUser(userId: string): Promise<DocumentWithMa
 }
 
 export async function getDocumentsBySubject(subjectId: string): Promise<DocumentWithMajor[]> {
-  if (typeof window === 'undefined') {
-    const { getSupabaseAdmin } = await import('./supabaseAdmin');
-    const supabaseAdmin = getSupabaseAdmin();
-    const { data, error } = await supabaseAdmin
-      .from('documents')
-      .select('*, majors(*)')
-      .eq('status', 'APPROVED')
-      .eq('subject_id', subjectId)
-      .order('created_at', { ascending: false });
-    if (error) throw error;
-    return (data || []) as DocumentWithMajor[];
+  const client =
+    typeof window === 'undefined'
+      ? (await import('./supabaseAdmin')).getSupabaseAdmin()
+      : supabase;
+
+  // Resolve all sibling subject rows sharing the same canonical subject name
+  // so documents uploaded under any legacy course code of the same subject appear together.
+  let siblingIds = [subjectId];
+  const { data: currentSubject } = await client
+    .from('subjects')
+    .select('id, name')
+    .eq('id', subjectId)
+    .maybeSingle();
+
+  if (currentSubject && (currentSubject as any).name) {
+    const targetKey = normalizeSubjectNameKey((currentSubject as any).name);
+    const { data: allSubjects } = await client.from('subjects').select('id, name');
+    if (Array.isArray(allSubjects)) {
+      const matchedIds = (allSubjects as Array<{ id: string; name: string }>)
+        .filter((s) => normalizeSubjectNameKey(s.name) === targetKey)
+        .map((s) => s.id);
+      if (matchedIds.length > 0) siblingIds = matchedIds;
+    }
   }
-  const { data, error } = await supabase
+
+  const { data, error } = await client
     .from('documents')
     .select('*, majors(*)')
     .eq('status', 'APPROVED')
-    .eq('subject_id', subjectId)
+    .in('subject_id', siblingIds)
     .order('created_at', { ascending: false });
   if (error) throw error;
   return (data || []) as DocumentWithMajor[];

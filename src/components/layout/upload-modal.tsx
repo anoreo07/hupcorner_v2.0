@@ -195,10 +195,8 @@ export function UploadModal() {
     return () => document.removeEventListener('mousedown', handleClick);
   }, []);
 
-  const filteredSubjects = subjects.filter(
-    (s) =>
-      s.name.toLowerCase().includes(subjectSearch.toLowerCase()) ||
-      s.code.toLowerCase().includes(subjectSearch.toLowerCase())
+  const filteredSubjects = subjects.filter((s) =>
+    s.name.toLowerCase().includes(subjectSearch.toLowerCase())
   );
 
   const handleFileSelect = (files: File[]) => {
@@ -825,7 +823,6 @@ export function UploadModal() {
                           onClick={() => { setSelectedSubject(s); setShowSubjectDropdown(false); }}
                           className="w-full text-left p-3 hover:bg-paper-light transition-colors"
                         >
-                          <p className="font-mono text-meta text-ink-lighter">{s.code}</p>
                           <p className="text-body-sm text-ink font-medium">{s.name}</p>
                         </button>
                       ))

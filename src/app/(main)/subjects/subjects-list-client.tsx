@@ -5,6 +5,7 @@ import { Subject } from '@/types/database';
 import { SubjectCard } from '@/components/editorial/subject-card';
 import { Pagination } from '@/components/ui/pagination';
 import { EmptyState } from '@/components/ui/empty-state';
+import { normalizeMatchText } from '@/lib/subject-folder-matcher';
 import { Search, BookOpen } from 'lucide-react';
 
 export default function SubjectsList({ initialSubjects }: { initialSubjects: Subject[] }) {
@@ -12,8 +13,9 @@ export default function SubjectsList({ initialSubjects }: { initialSubjects: Sub
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 20;
 
-  const filteredSubjects = initialSubjects.filter(
-    (s) => s.name.toLowerCase().includes(searchTerm.toLowerCase()) || s.code.toLowerCase().includes(searchTerm.toLowerCase())
+  const normSearch = normalizeMatchText(searchTerm);
+  const filteredSubjects = initialSubjects.filter((s) =>
+    !normSearch ? true : normalizeMatchText(s.name).includes(normSearch)
   );
 
   const totalPages = Math.ceil(filteredSubjects.length / itemsPerPage);
@@ -21,13 +23,13 @@ export default function SubjectsList({ initialSubjects }: { initialSubjects: Sub
 
   return (
     <div className="arionear-container py-6 md:py-10">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-6">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
         <div>
           <p className="label-red mb-3">HỆ THỐNG MÔN HỌC</p>
           <h1 className="page-heading">Môn học</h1>
           <p className="subheading max-w-xl mt-2">
             Tra cứu các môn học theo chương trình đào tạo. Mỗi môn học bao gồm tài liệu,
-            đề cương và bài ôn thi.
+            đề cương và đánh giá từ sinh viên.
           </p>
         </div>
         <div className="relative w-full md:w-72 shrink-0">
@@ -39,27 +41,6 @@ export default function SubjectsList({ initialSubjects }: { initialSubjects: Sub
             onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
             className="input-field pl-11"
           />
-        </div>
-      </div>
-
-      {/* Course code prefix legend */}
-      <div className="border border-ink/20 bg-paper-light px-4 py-3 mb-10 flex flex-wrap items-center gap-x-6 gap-y-2">
-        <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-red font-semibold shrink-0">
-          Lưu ý mã học phần:
-        </span>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-body-sm text-ink-light">
-          <span>
-            <code className="font-mono text-xs font-semibold text-ink">DHA...</code> — Dược học
-          </span>
-          <span>
-            <code className="font-mono text-xs font-semibold text-ink">HDA...</code> — Hóa dược
-          </span>
-          <span>
-            <code className="font-mono text-xs font-semibold text-ink">CSA...</code> — Công nghệ sinh học
-          </span>
-          <span>
-            <code className="font-mono text-xs font-semibold text-ink">HHA...</code> — Hóa học
-          </span>
         </div>
       </div>
 

@@ -42,10 +42,8 @@ export default function AdminExamPrepUploadPage() {
     }
   }, [status, session]);
 
-  const filteredSubjects = subjects.filter(
-    (s) =>
-      s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      s.code.toLowerCase().includes(searchTerm.toLowerCase())
+  const filteredSubjects = subjects.filter((s) =>
+    s.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const latestUpload = uploads[uploads.length - 1];
@@ -128,7 +126,7 @@ export default function AdminExamPrepUploadPage() {
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full border border-ink/30 bg-paper-light/60 pl-10 pr-4 py-2.5 text-body-sm text-ink placeholder:text-ink-muted focus:border-ink focus:bg-paper focus:outline-none"
-                placeholder="Tìm theo tên hoặc mã môn..."
+                placeholder="Tìm theo tên môn học..."
               />
             </div>
           </div>
@@ -155,14 +153,7 @@ export default function AdminExamPrepUploadPage() {
                     }`}
                   >
                     <div className="min-w-0">
-                      <p
-                        className={`font-mono text-[10px] uppercase tracking-[0.12em] ${
-                          isSelected ? 'text-red-light' : 'text-ink-lighter'
-                        }`}
-                      >
-                        {subject.code} &bull; {subject.credits} tín chỉ
-                      </p>
-                      <p className="font-serif font-bold text-body-sm truncate mt-0.5">{subject.name}</p>
+                      <p className="font-serif font-bold text-body-sm truncate">{subject.name}</p>
                     </div>
                     {isSelected && <Check size={16} className="text-red-light shrink-0" />}
                   </button>
@@ -192,7 +183,7 @@ export default function AdminExamPrepUploadPage() {
                 <div className="border border-ink bg-paper-light p-4 flex items-center justify-between gap-4">
                   <div className="min-w-0">
                     <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-lighter">
-                      Môn học đã chọn &bull; {selectedSubject.code}
+                      Môn học đã chọn
                     </p>
                     <p className="font-serif text-heading-4 font-bold text-ink truncate mt-0.5">
                       {selectedSubject.name}

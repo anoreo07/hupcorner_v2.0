@@ -104,10 +104,8 @@ export default function AdminSubjectUploadPage() {
     }
   }, [status, session]);
 
-  const filteredSubjects = subjects.filter(
-    (s) =>
-      s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      s.code.toLowerCase().includes(searchTerm.toLowerCase())
+  const filteredSubjects = subjects.filter((s) =>
+    s.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const latestUpload = uploads[uploads.length - 1];
@@ -391,7 +389,7 @@ export default function AdminSubjectUploadPage() {
     <AdminShell
       eyebrow="NỘI DUNG HỌC THUẬT"
       title="Tải lên tài liệu môn học"
-      description="Đăng tải tài liệu được phê duyệt sẵn trực tiếp vào từng môn học hoặc tải lên hàng loạt theo tên thư mục kèm mã môn."
+      description="Đăng tải tài liệu được phê duyệt sẵn trực tiếp vào từng môn học hoặc tải lên hàng loạt theo tên thư mục môn học."
     >
       {/* Mode Switcher Tabs */}
       <div className="flex flex-wrap border-b-2 border-ink mb-6 gap-1">
@@ -447,7 +445,7 @@ export default function AdminSubjectUploadPage() {
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="w-full border border-ink/30 bg-paper-light/60 pl-10 pr-4 py-2.5 text-body-sm text-ink placeholder:text-ink-muted focus:border-ink focus:bg-paper focus:outline-none"
-                  placeholder="Tìm theo tên hoặc mã môn..."
+                  placeholder="Tìm theo tên môn học..."
                 />
               </div>
             </div>
@@ -474,14 +472,7 @@ export default function AdminSubjectUploadPage() {
                       }`}
                     >
                       <div className="min-w-0">
-                        <p
-                          className={`font-mono text-[10px] uppercase tracking-[0.12em] ${
-                            isSelected ? 'text-red-light' : 'text-ink-lighter'
-                          }`}
-                        >
-                          {subject.code} &bull; {subject.credits} tín chỉ
-                        </p>
-                        <p className="font-serif font-bold text-body-sm truncate mt-0.5">{subject.name}</p>
+                        <p className="font-serif font-bold text-body-sm truncate">{subject.name}</p>
                       </div>
                       {isSelected && <Check size={16} className="text-red-light shrink-0" />}
                     </button>
@@ -512,7 +503,7 @@ export default function AdminSubjectUploadPage() {
                   <div className="border border-ink bg-paper-light p-4 flex items-center justify-between gap-4">
                     <div className="min-w-0">
                       <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-lighter">
-                        Môn học đã chọn &bull; {selectedSubject.code}
+                        Môn học đã chọn
                       </p>
                       <p className="font-serif text-heading-4 font-bold text-ink truncate mt-0.5">
                         {selectedSubject.name}
@@ -683,16 +674,19 @@ export default function AdminSubjectUploadPage() {
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-ink/20 pb-4">
               <div className="space-y-1">
                 <p className="font-mono text-xs uppercase tracking-[0.12em] text-red">
-                  TỰ ĐỘNG KHỚP TÊN MÔN &amp; MÃ MÔN
+                  TỰ ĐỘNG KHỚP THEO TÊN MÔN HỌC
                 </p>
                 <h2 className="font-serif text-xl font-bold text-ink">
                   Chọn thư mục tài liệu môn học
                 </h2>
                 <p className="font-sans text-body-sm text-ink-light leading-relaxed max-w-3xl">
-                  Đặt tên thư mục theo mẫu{' '}
-                  <strong className="text-ink">Tên môn học - Mã_môn</strong> (ví dụ:{' '}
+                  Chỉ cần đặt tên thư mục trùng với tên môn học (ví dụ:{' '}
                   <code className="font-mono text-xs px-1.5 py-0.5 border border-ink/25 bg-paper-light">
-                    Chủ nghĩa xã hội khoa học - DHA0812052
+                    Bào chế
+                  </code>{' '}
+                  hoặc{' '}
+                  <code className="font-mono text-xs px-1.5 py-0.5 border border-ink/25 bg-paper-light">
+                    Chủ nghĩa xã hội khoa học
                   </code>
                   ). Bạn có thể chọn trực tiếp <strong>1 thư mục môn học</strong> hoặc <strong>1 thư mục lớn</strong> chứa nhiều thư mục môn học bên trong.
                 </p>
@@ -841,7 +835,7 @@ export default function AdminSubjectUploadPage() {
                 const isExact =
                   group.match.status === 'matched' &&
                   group.selectedSubjectId === group.match.subject?.id &&
-                  group.match.confidence === 'exact_name_and_code';
+                  group.match.confidence === 'exact_name';
 
                 return (
                   <section
@@ -859,13 +853,11 @@ export default function AdminSubjectUploadPage() {
                             </h3>
                             {resolvedSubject ? (
                               <span className="font-mono text-xs px-2 py-0.5 border border-emerald-700/40 bg-emerald-50 text-emerald-900">
-                                {isExact ? 'Khớp tên & mã môn' : 'Đã chọn môn học'}
+                                {isExact ? 'Khớp tên môn học' : 'Đã chọn môn học'}
                               </span>
                             ) : (
                               <span className="font-mono text-xs px-2 py-0.5 border border-red bg-red/10 text-red font-semibold">
-                                {group.match.status === 'ambiguous'
-                                  ? 'Trùng tên — cần chọn mã môn'
-                                  : 'Chưa khớp môn học'}
+                                Chưa khớp môn học
                               </span>
                             )}
                           </div>
@@ -910,23 +902,12 @@ export default function AdminSubjectUploadPage() {
                             !group.selectedSubjectId ? 'border-red' : ''
                           }`}
                         >
-                          <option value="">-- Chọn môn học & mã môn trong cơ sở dữ liệu --</option>
-                          {group.match.candidates.length > 1 && (
-                            <optgroup label="Môn gợi ý trùng tên">
-                              {group.match.candidates.map((s) => (
-                                <option key={`cand-${s.id}`} value={s.id}>
-                                  {s.code} — {s.name}
-                                </option>
-                              ))}
-                            </optgroup>
-                          )}
-                          <optgroup label="Toàn bộ môn học">
-                            {subjects.map((s) => (
-                              <option key={s.id} value={s.id}>
-                                {s.code} — {s.name}
-                              </option>
-                            ))}
-                          </optgroup>
+                          <option value="">-- Chọn môn học trong cơ sở dữ liệu --</option>
+                          {subjects.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                            </option>
+                          ))}
                         </select>
                       </div>
                     </div>
@@ -1111,7 +1092,7 @@ export default function AdminSubjectUploadPage() {
                 Nhấn để chọn thư mục môn học từ máy tính
               </h3>
               <p className="font-sans text-body-sm text-ink-lighter mt-1.5 max-w-lg mx-auto">
-                Ví dụ thư mục <strong className="text-ink">Chủ nghĩa xã hội khoa học - DHA0812052</strong> sẽ tự động khớp đúng môn và mã môn, sau đó tải toàn bộ tài liệu bên trong lên và phê duyệt ngay.
+                Ví dụ thư mục <strong className="text-ink">Bào chế</strong> hoặc <strong className="text-ink">Chủ nghĩa xã hội khoa học</strong> sẽ tự động khớp đúng môn học, sau đó tải toàn bộ tài liệu bên trong lên và phê duyệt ngay.
               </p>
             </div>
           )}

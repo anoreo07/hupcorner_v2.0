@@ -140,3 +140,25 @@ export function clearRecentlyViewedDocuments(): void {
     // ignore
   }
 }
+
+/**
+ * Filters out deleted / unapproved document IDs from browser localStorage
+ * so "Xem gần đây" never links to removed documents (404).
+ */
+export function pruneRecentlyViewedDocuments(validIds: Iterable<string>): RecentlyViewedDoc[] {
+  const validSet = new Set(validIds);
+  const current = getRecentlyViewedDocuments();
+  const pruned = current.filter((item) => validSet.has(item.id));
+  if (typeof window !== 'undefined') {
+    try {
+      if (pruned.length === 0) {
+        localStorage.removeItem(RECENTLY_VIEWED_STORAGE_KEY);
+      } else if (pruned.length !== current.length) {
+        localStorage.setItem(RECENTLY_VIEWED_STORAGE_KEY, JSON.stringify(pruned));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return pruned;
+}

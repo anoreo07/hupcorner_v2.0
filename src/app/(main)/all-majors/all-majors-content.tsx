@@ -14,6 +14,7 @@ import { resolveAvatarSrc } from '@/components/ui/avatar-preview-modal';
 import {
   clearRecentlyViewedDocuments,
   getRecentlyViewedDocuments,
+  pruneRecentlyViewedDocuments,
   normalizeDocumentSort,
   normalizeFileTypeFilter,
   type DocumentFileTypeFilter,
@@ -141,13 +142,35 @@ export default function AllMajorsContent() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Load recently viewed docs from localStorage & catalog metadata (top uploaders + subjects >= 30%)
+  // Load recently viewed docs from localStorage (validated against live DB so deleted docs never show)
+  // and fetch catalog metadata (top uploaders + subjects >= 30%)
   useEffect(() => {
-    setRecentlyViewed(getRecentlyViewedDocuments());
+    let active = true;
+    const localRecent = getRecentlyViewedDocuments();
+    if (localRecent.length > 0) {
+      const idsParam = encodeURIComponent(localRecent.map((d) => d.id).join(','));
+      fetch(`/api/documents/validate-ids?ids=${idsParam}`, { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!active) return;
+          if (data && Array.isArray(data.existingIds)) {
+            const validDocs = pruneRecentlyViewedDocuments(data.existingIds);
+            setRecentlyViewed(validDocs);
+          } else {
+            setRecentlyViewed(localRecent);
+          }
+        })
+        .catch(() => {
+          if (active) setRecentlyViewed(localRecent);
+        });
+    } else {
+      setRecentlyViewed([]);
+    }
+
     fetch('/api/documents/catalog-meta')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!data) return;
+        if (!active || !data) return;
         setCatalogMeta({
           topUploaders: Array.isArray(data.topUploaders) ? data.topUploaders : [],
           showSubjectFeatures: Boolean(data.showSubjectFeatures),
@@ -156,6 +179,10 @@ export default function AllMajorsContent() {
         });
       })
       .catch(() => {});
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Keep URL synchronized so filtered/sorted/paginated views are shareable

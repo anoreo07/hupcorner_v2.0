@@ -23,8 +23,6 @@ import {
 } from 'lucide-react';
 
 type TabType = 'outlines' | 'quiz' | 'flashcards';
-type CreditFilter = 'all' | '1-2' | '3' | '4+';
-type SortMode = 'name' | 'code';
 
 const SUBJECTS_PER_PAGE = 18;
 const OUTLINES_PER_PAGE = 12;
@@ -33,8 +31,6 @@ export default function ExamPrepPage() {
   const [activeTab, setActiveTab] = useState<TabType>('outlines');
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [creditFilter, setCreditFilter] = useState<CreditFilter>('all');
-  const [sortMode, setSortMode] = useState<SortMode>('name');
   const [subjectPage, setSubjectPage] = useState(1);
   const [selectedSubject, setSelectedSubject] = useState<Subject | null>(null);
   const [outlines, setOutlines] = useState<DocumentWithMajor[]>([]);
@@ -66,25 +62,13 @@ export default function ExamPrepPage() {
   const filteredSubjects = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return subjects
-      .filter((s) => {
-        if (q && !s.name.toLowerCase().includes(q) && !s.code.toLowerCase().includes(q)) {
-          return false;
-        }
-        if (creditFilter === '1-2') return s.credits <= 2;
-        if (creditFilter === '3') return s.credits === 3;
-        if (creditFilter === '4+') return s.credits >= 4;
-        return true;
-      })
-      .sort((a, b) =>
-        sortMode === 'code'
-          ? a.code.localeCompare(b.code, 'vi')
-          : a.name.localeCompare(b.name, 'vi')
-      );
-  }, [subjects, searchQuery, creditFilter, sortMode]);
+      .filter((s) => (!q ? true : s.name.toLowerCase().includes(q)))
+      .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  }, [subjects, searchQuery]);
 
   useEffect(() => {
     setSubjectPage(1);
-  }, [searchQuery, creditFilter, sortMode]);
+  }, [searchQuery]);
 
   useEffect(() => {
     setOutlinePage(1);
@@ -208,97 +192,38 @@ export default function ExamPrepPage() {
             <div className="space-y-6">
               {!selectedSubject ? (
                 <>
-                  {/* Filter & Search Bar */}
-                  <div className="border border-ink bg-paper-light p-4 md:p-5 space-y-4">
-                    <div className="flex flex-col md:flex-row md:items-center gap-3">
-                      <div className="relative flex-1">
-                        <Search
-                          className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-lighter pointer-events-none"
-                          size={16}
-                          strokeWidth={1.6}
-                        />
-                        <input
-                          type="text"
-                          placeholder="Tìm môn học theo tên hoặc mã môn (VD: Dược lý, Hóa dược...)"
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          className="input-field bg-paper pl-10 pr-10 py-2.5"
-                        />
-                        {searchQuery && (
-                          <button
-                            type="button"
-                            onClick={() => setSearchQuery('')}
-                            aria-label="Xóa từ khóa tìm kiếm"
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-lighter hover:text-ink"
-                          >
-                            <X size={15} />
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-lighter hidden sm:inline">
-                          Sắp xếp:
-                        </span>
+                  {/* Search Bar */}
+                  <div className="border border-ink bg-paper-light p-4 md:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div className="relative flex-1">
+                      <Search
+                        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-lighter pointer-events-none"
+                        size={16}
+                        strokeWidth={1.6}
+                      />
+                      <input
+                        type="text"
+                        placeholder="Tìm môn học theo tên (VD: Bào chế, Dược lý, Hóa dược...)"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="input-field bg-paper pl-10 pr-10 py-2.5"
+                      />
+                      {searchQuery && (
                         <button
                           type="button"
-                          onClick={() => setSortMode('name')}
-                          className={`px-3 py-2 font-mono text-[11px] uppercase tracking-wider border transition-colors ${
-                            sortMode === 'name'
-                              ? 'bg-ink text-paper border-ink'
-                              : 'bg-paper text-ink-lighter border-ink/25 hover:border-ink hover:text-ink'
-                          }`}
+                          onClick={() => setSearchQuery('')}
+                          aria-label="Xóa từ khóa tìm kiếm"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-lighter hover:text-ink"
                         >
-                          Tên A–Z
+                          <X size={15} />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setSortMode('code')}
-                          className={`px-3 py-2 font-mono text-[11px] uppercase tracking-wider border transition-colors ${
-                            sortMode === 'code'
-                              ? 'bg-ink text-paper border-ink'
-                              : 'bg-paper text-ink-lighter border-ink/25 hover:border-ink hover:text-ink'
-                          }`}
-                        >
-                          Mã môn
-                        </button>
-                      </div>
+                      )}
                     </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-ink/15">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-lighter mr-1">
-                          Số tín chỉ:
-                        </span>
-                        {(
-                          [
-                            { id: 'all', label: 'Tất cả' },
-                            { id: '1-2', label: '1–2 TC' },
-                            { id: '3', label: '3 TC' },
-                            { id: '4+', label: '4+ TC' },
-                          ] as const
-                        ).map((chip) => (
-                          <button
-                            key={chip.id}
-                            type="button"
-                            onClick={() => setCreditFilter(chip.id)}
-                            className={`px-3 py-1 font-mono text-[11px] uppercase tracking-wider border transition-colors ${
-                              creditFilter === chip.id
-                                ? 'bg-red text-paper border-red'
-                                : 'bg-paper text-ink-lighter border-ink/25 hover:border-ink hover:text-ink'
-                            }`}
-                          >
-                            {chip.label}
-                          </button>
-                        ))}
-                      </div>
-                      <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink-lighter">
-                        Hiển thị <strong className="text-ink">{filteredSubjects.length}</strong> / {subjects.length} môn học
-                        {totalSubjectPages > 1 && (
-                          <span> &bull; Trang {safeSubjectPage}/{totalSubjectPages}</span>
-                        )}
-                      </p>
-                    </div>
+                    <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink-lighter shrink-0">
+                      Hiển thị <strong className="text-ink">{filteredSubjects.length}</strong> / {subjects.length} môn học
+                      {totalSubjectPages > 1 && (
+                        <span> &bull; Trang {safeSubjectPage}/{totalSubjectPages}</span>
+                      )}
+                    </p>
                   </div>
 
                   {/* Subject Grid */}
@@ -323,24 +248,12 @@ export default function ExamPrepPage() {
                             className="group border border-ink bg-paper p-5 text-left transition-all duration-150 hover:border-red hover:shadow-[5px_5px_0px_0px_#111] hover:-translate-x-[2px] hover:-translate-y-[2px] flex flex-col justify-between gap-4"
                           >
                             <div>
-                              <div className="flex items-center justify-between gap-2 mb-3">
-                                <span className="font-mono text-[11px] uppercase tracking-[0.12em] px-2 py-0.5 border border-ink/25 bg-paper-light text-ink font-medium">
-                                  {subject.code}
-                                </span>
-                                <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-ink-lighter">
-                                  {subject.credits} tín chỉ
-                                </span>
-                              </div>
                               <h3 className="font-serif text-heading-4 font-bold text-ink leading-snug group-hover:text-red transition-colors">
                                 {subject.name}
                               </h3>
                             </div>
 
-                            <div className="pt-3 border-t border-ink/15 flex items-center justify-between gap-2 text-ink-lighter">
-                              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.1em]">
-                                <Clock size={12} />
-                                LT {subject.theory_hours}h &bull; TH {subject.practice_hours}h
-                              </span>
+                            <div className="pt-3 border-t border-ink/15 flex items-center justify-end gap-2 text-ink-lighter">
                               <span className="inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.1em] text-ink group-hover:text-red transition-colors">
                                 Đề cương <ChevronRight size={14} />
                               </span>
@@ -366,17 +279,16 @@ export default function ExamPrepPage() {
                         Không tìm thấy môn học phù hợp
                       </p>
                       <p className="text-body-sm text-ink-lighter mb-5">
-                        Thử tìm bằng từ khóa ngắn hơn hoặc đặt lại bộ lọc tín chỉ.
+                        Thử tìm bằng từ khóa ngắn hơn.
                       </p>
                       <button
                         type="button"
                         onClick={() => {
                           setSearchQuery('');
-                          setCreditFilter('all');
                         }}
                         className="btn-outline bg-paper text-xs py-2 px-4"
                       >
-                        Đặt lại bộ lọc
+                        Đặt lại tìm kiếm
                       </button>
                     </div>
                   )}
@@ -396,14 +308,6 @@ export default function ExamPrepPage() {
                           <ArrowLeft size={16} strokeWidth={1.75} />
                         </button>
                         <div>
-                          <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                            <span className="font-mono text-[11px] uppercase tracking-[0.12em] px-2 py-0.5 bg-ink text-paper">
-                              {selectedSubject.code}
-                            </span>
-                            <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink-lighter">
-                              {selectedSubject.credits} tín chỉ &bull; LT {selectedSubject.theory_hours}h &bull; TH {selectedSubject.practice_hours}h
-                            </span>
-                          </div>
                           <h2 className="font-serif text-heading-3 font-bold text-ink">
                             Đề cương: {selectedSubject.name}
                           </h2>
