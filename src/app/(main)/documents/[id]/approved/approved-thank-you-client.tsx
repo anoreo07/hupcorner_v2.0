@@ -20,6 +20,7 @@ import { documentTypeLabels, documentTypeVariants } from '@/components/editorial
 import { supabase } from '@/lib/supabase';
 import { useUploadModal } from '@/hooks/use-upload-modal';
 import {
+  canPreviewOfficeFile,
   downloadFileParallel,
   downloadTelegramChunksAsBlob,
   shouldDeferChunkedPreview,
@@ -138,12 +139,24 @@ export default function ApprovedThankYouClient({
   ]);
 
   const getPreviewUrl = (): string | null => {
+    const botQuery = document.telegram_bot_index ? `&botIndex=${document.telegram_bot_index}` : '';
+
     if (isChunkedTelegram) {
       if (isPdf || isImage) return chunkedBlobUrl;
+      if (!canPreviewOfficeFile(document.file_path, document.file_size)) {
+        return null;
+      }
+      if (isDocx) {
+        return `/api/telegram/preview-word?fileId=${encodeURIComponent(document.file_path)}${botQuery}`;
+      }
+      if (isOffice) {
+        if (!clientOrigin) return null;
+        if (clientOrigin.includes('localhost') || clientOrigin.includes('127.0.0.1')) return null;
+        const streamUrl = `${clientOrigin}/api/telegram/download?fileId=${encodeURIComponent(document.file_path)}&fileName=${encodeURIComponent(document.file_name || document.title)}&preview=true&mimeType=${encodeURIComponent(targetMime)}${botQuery}`;
+        return `https://docs.google.com/gview?url=${encodeURIComponent(streamUrl)}&embedded=true`;
+      }
       return null;
     }
-
-    const botQuery = document.telegram_bot_index ? `&botIndex=${document.telegram_bot_index}` : '';
 
     if (document.storage_provider === 'telegram' && isDocx) {
       return `/api/telegram/preview-word?fileId=${encodeURIComponent(document.file_path)}${botQuery}`;

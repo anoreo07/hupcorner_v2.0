@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   buildContentDisposition,
-  downloadFileAuto,
   parseBotIndex,
   resolveSafeInlineMime,
+  streamTelegramFile,
   TelegramFileTooLargeError,
+  TelegramRateLimitError,
 } from '@/lib/telegram';
 
 export const runtime = 'nodejs';
@@ -22,7 +23,7 @@ export async function GET(request: NextRequest) {
 
     if (!fileId) return NextResponse.json({ error: 'fileId is required' }, { status: 400 });
 
-    const { buffer } = await downloadFileAuto(fileId, botIndex);
+    const { stream, contentLength } = await streamTelegramFile(fileId, botIndex);
 
     const { contentType, allowInline } = resolveSafeInlineMime(requestedMime);
     const serveInline = preview && allowInline;
@@ -32,7 +33,12 @@ export async function GET(request: NextRequest) {
     headers.set('Content-Type', serveInline ? contentType : 'application/octet-stream');
     headers.set('X-Content-Type-Options', 'nosniff');
     headers.set('X-Frame-Options', 'SAMEORIGIN');
-    headers.set('Content-Length', buffer.length.toString());
+    if (contentLength) {
+      headers.set('Content-Length', contentLength.toString());
+    }
+    if (preview) {
+      headers.set('Cache-Control', 'public, max-age=3600');
+    }
 
     // Note: Do NOT set CSP `sandbox` on application/pdf or media — Chrome/Edge block built-in PDF viewer when sandboxed.
     // XSS is prevented by strict MIME allowlist (no HTML/SVG inline) + X-Content-Type-Options: nosniff.
@@ -40,8 +46,14 @@ export async function GET(request: NextRequest) {
       headers.set('Content-Security-Policy', "default-src 'none'");
     }
 
-    return new NextResponse(new Uint8Array(buffer), { status: 200, headers });
+    return new NextResponse(stream, { status: 200, headers });
   } catch (error: any) {
+    if (error instanceof TelegramRateLimitError) {
+      return NextResponse.json(
+        { error: error.message, retry_after: error.retryAfter },
+        { status: 429, headers: { 'Retry-After': String(error.retryAfter) } }
+      );
+    }
     if (error instanceof TelegramFileTooLargeError) {
       return NextResponse.json({ error: error.message, code: 'TELEGRAM_FILE_TOO_LARGE' }, { status: 413 });
     }

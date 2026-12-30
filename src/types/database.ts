@@ -246,6 +246,11 @@ export interface VideoLecture {
   youtube_url: string;
   description: string | null;
   major_id: string | null;
+  status?: DocumentStatus;
+  user_id?: string | null;
+  uploader_name?: string | null;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
   created_at: string;
   updated_at: string;
 }

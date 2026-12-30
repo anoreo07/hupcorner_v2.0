@@ -1,10 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import mammoth from 'mammoth';
-import { downloadFileAuto, parseBotIndex, TelegramFileTooLargeError } from '@/lib/telegram';
+import {
+  downloadFileAuto,
+  parseBotIndex,
+  parseTelegramFilePath,
+  TelegramFileTooLargeError,
+} from '@/lib/telegram';
 
 export const runtime = 'nodejs';
 export const maxDuration = 120;
 export const dynamic = 'force-dynamic';
+
+const MAX_DOCX_PREVIEW_BYTES = 10 * 1024 * 1024; // Supports .docx preview up to 9–10MB
+const MAX_DOCX_PREVIEW_CHUNKS = 3;
 
 function sanitizeWordHtml(rawHtml: string): string {
   return rawHtml
@@ -22,7 +30,22 @@ export async function GET(request: NextRequest) {
 
     if (!fileId) return NextResponse.json({ error: 'fileId is required' }, { status: 400 });
 
+    const parsed = parseTelegramFilePath(fileId);
+    if (parsed.isChunked && parsed.chunks.length > MAX_DOCX_PREVIEW_CHUNKS) {
+      return NextResponse.json(
+        { error: 'Tệp Word vượt quá giới hạn 9 MB để xem trước trực tiếp. Vui lòng tải về máy để xem.' },
+        { status: 413 }
+      );
+    }
+
     const { buffer } = await downloadFileAuto(fileId, botIndex);
+    if (buffer.length > MAX_DOCX_PREVIEW_BYTES) {
+      return NextResponse.json(
+        { error: 'Tệp Word vượt quá giới hạn 9 MB để xem trước trực tiếp. Vui lòng tải về máy để xem.' },
+        { status: 413 }
+      );
+    }
+
     const result = await mammoth.convertToHtml(
       { buffer },
       {

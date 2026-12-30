@@ -201,9 +201,12 @@ export async function getThreadLikeStatus(threadId: string): Promise<boolean> {
 /* ─── Video Lectures ─── */
 
 export async function getVideoLectures(): Promise<VideoLecture[]> {
-  const { data } = await supabase
-    .from('video_lectures')
-    .select('*')
-    .order('created_at', { ascending: false });
-  return (data || []) as VideoLecture[];
+  try {
+    const res = await fetch('/api/video-lectures', { cache: 'no-store' });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data) ? (data as VideoLecture[]) : [];
+  } catch {
+    return [];
+  }
 }

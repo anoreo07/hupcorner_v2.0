@@ -236,6 +236,62 @@ export async function downloadFileAuto(
   return { buffer: Buffer.concat(buffers) };
 }
 
+/**
+ * Streams a single or chunked Telegram file directly without buffering the entire payload
+ * in a single response body — enables 7–9MB+ previews & downloads on serverless hosts.
+ */
+export async function streamTelegramFile(
+  filePath: string,
+  botIndex: number = 1
+): Promise<{ stream: ReadableStream<Uint8Array>; contentLength: number | null }> {
+  const { isChunked, chunks, fileId } = parseTelegramFilePath(filePath);
+
+  if (!isChunked) {
+    const downloadUrl = await getDirectDownloadUrl(fileId, botIndex);
+    const res = await fetch(downloadUrl);
+    if (!res.ok || !res.body) {
+      throw new Error(`Failed to stream file: ${res.statusText || res.status}`);
+    }
+    const rawLen = res.headers.get('content-length');
+    const parsedLen = rawLen ? Number.parseInt(rawLen, 10) : NaN;
+    return {
+      stream: res.body as ReadableStream<Uint8Array>,
+      contentLength: Number.isFinite(parsedLen) && parsedLen > 0 ? parsedLen : null,
+    };
+  }
+
+  // Resolve all chunk URLs upfront so any missing/too-large error throws before headers are sent
+  const chunkUrls: string[] = [];
+  for (const chunk of chunks) {
+    const url = await getDirectDownloadUrl(chunk.fileId, botIndex);
+    chunkUrls.push(url);
+  }
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      try {
+        for (const url of chunkUrls) {
+          const res = await fetch(url);
+          if (!res.ok || !res.body) {
+            throw new Error(`Failed to stream chunk: ${res.statusText || res.status}`);
+          }
+          const reader = (res.body as ReadableStream<Uint8Array>).getReader();
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value) controller.enqueue(value);
+          }
+        }
+        controller.close();
+      } catch (err) {
+        controller.error(err);
+      }
+    },
+  });
+
+  return { stream, contentLength: null };
+}
+
 async function downloadSingleFile(fileId: string, botToken: string): Promise<{ buffer: Buffer }> {
   const infoUrl = `https://api.telegram.org/bot${botToken}/getFile?file_id=${encodeURIComponent(fileId)}`;
   const infoRes = await fetch(infoUrl);

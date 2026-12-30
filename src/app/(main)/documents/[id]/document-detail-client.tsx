@@ -14,6 +14,7 @@ import { InfoRow } from '@/components/editorial/info-row';
 import { StarRating } from '@/components/ui/star-rating';
 import { supabase, getDocumentReviews, submitDocumentReview } from '@/lib/supabase';
 import {
+  canPreviewOfficeFile,
   downloadFileParallel,
   downloadTelegramChunksAsBlob,
   shouldDeferChunkedPreview,
@@ -257,13 +258,25 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
   };
 
   const getPreviewUrl = (): string | null => {
+    const botQuery = document.telegram_bot_index ? `&botIndex=${document.telegram_bot_index}` : '';
+
     if (isChunkedTelegram) {
       if (isPdf || isImage) return chunkedBlobUrl;
-      // Chunked Office files exceed Vercel's 4.5MB single-response limit for external viewers
+      // Allow Office/Word previews up to 9MB (streamed or converted server-side)
+      if (!canPreviewOfficeFile(document.file_path, document.file_size)) {
+        return null;
+      }
+      if (isDocx) {
+        return `/api/telegram/preview-word?fileId=${encodeURIComponent(document.file_path)}${botQuery}`;
+      }
+      if (isOffice) {
+        if (!clientOrigin) return null;
+        if (clientOrigin.includes('localhost') || clientOrigin.includes('127.0.0.1')) return null;
+        const streamUrl = `${clientOrigin}/api/telegram/download?fileId=${encodeURIComponent(document.file_path)}&fileName=${encodeURIComponent(document.file_name || document.title)}&preview=true&mimeType=${encodeURIComponent(targetMime)}${botQuery}`;
+        return `https://docs.google.com/gview?url=${encodeURIComponent(streamUrl)}&embedded=true`;
+      }
       return null;
     }
-
-    const botQuery = document.telegram_bot_index ? `&botIndex=${document.telegram_bot_index}` : '';
 
     // For Telegram .docx files, use built-in sanitized mammoth HTML preview directly
     if (document.storage_provider === 'telegram' && isDocx) {
@@ -338,7 +351,7 @@ export default function DocumentDetailClient({ document, relatedDocuments }: Doc
   const previewUrl = getPreviewUrl();
   const isWaitingForPreviewUrl =
     (!isDeferredLargePreview && isChunkedTelegram && (isPdf || isImage) && !chunkedBlobUrl && !previewError) ||
-    (isOffice && !isDocx && !isChunkedTelegram && !clientOrigin);
+    (isOffice && !isDocx && canPreviewOfficeFile(document.file_path, document.file_size) && !clientOrigin);
   const cannotPreviewInBrowser =
     !isDeferredLargePreview &&
     (isZipFile ||

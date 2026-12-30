@@ -131,6 +131,7 @@ export function UploadModal() {
   const [videoMajorId, setVideoMajorId] = useState('');
   const [videoError, setVideoError] = useState('');
   const [videoSubmitting, setVideoSubmitting] = useState(false);
+  const [videoRequiresApproval, setVideoRequiresApproval] = useState(true);
 
   useEffect(() => {
     isOpenRef.current = isOpen;
@@ -529,6 +530,9 @@ export function UploadModal() {
         throw new Error(err.error || 'Không thể đăng bài giảng');
       }
 
+      const created = await res.json().catch(() => ({}));
+      setVideoRequiresApproval(created?.requiresApproval !== false);
+
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('hup-videos-refresh'));
       }
@@ -925,7 +929,11 @@ export function UploadModal() {
           <div>
             <p className="text-heading-4 font-serif font-bold text-ink">Tải lên thành công!</p>
             <p className="text-body-sm text-ink-lighter mt-1">
-              {isVideoUpload ? 'Bài giảng của bạn đã được đăng tải.' : 'Tài liệu của bạn đã được gửi và chờ phê duyệt.'}
+              {isVideoUpload
+                ? videoRequiresApproval
+                  ? 'Bài giảng của bạn đã được gửi và đang chờ Admin kiểm duyệt trước khi hiển thị.'
+                  : 'Bài giảng của bạn đã được đăng tải trực tiếp.'
+                : 'Tài liệu của bạn đã được gửi và chờ phê duyệt.'}
             </p>
           </div>
           <button onClick={closeModal} className="btn-primary">

@@ -22,6 +22,8 @@ const MAX_DOWNLOAD_RETRIES = 4;
 
 export const LARGE_PREVIEW_THRESHOLD_BYTES = 25 * 1024 * 1024; // 25MB
 export const LARGE_PREVIEW_MAX_AUTO_CHUNKS = 7; // ~28MB
+export const OFFICE_PREVIEW_MAX_BYTES = 9 * 1024 * 1024; // 9MB
+export const OFFICE_PREVIEW_MAX_CHUNKS = 3; // 3 x 4MB covers files up to 9MB+
 
 interface RateLimitGate {
   pauseUntil: number;
@@ -110,6 +112,21 @@ export function shouldDeferChunkedPreview(filePath: string, fileSize?: number | 
     return chunkCount > LARGE_PREVIEW_MAX_AUTO_CHUNKS;
   }
   return false;
+}
+
+/**
+ * Returns true when an Office file (.docx, .doc, .pptx, .xlsx) fits within the 9MB preview limit,
+ * including chunked Telegram files (streamed / converted server-side up to 9MB).
+ */
+export function canPreviewOfficeFile(filePath: string, fileSize?: number | null): boolean {
+  if (typeof fileSize === 'number' && fileSize > 0) {
+    return fileSize <= OFFICE_PREVIEW_MAX_BYTES;
+  }
+  if (filePath.startsWith('chunk:')) {
+    const chunkCount = filePath.substring(6).split(',').filter(Boolean).length;
+    return chunkCount > 0 && chunkCount <= OFFICE_PREVIEW_MAX_CHUNKS;
+  }
+  return true;
 }
 
 export function splitFileIntoChunks(file: File): FileChunk[] {

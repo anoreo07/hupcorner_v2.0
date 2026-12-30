@@ -9,6 +9,7 @@ import { isAdminRole } from '@/lib/auth-helpers';
 import {
   LayoutGrid,
   FileCheck2,
+  Video,
   UserCheck,
   BookUp,
   ClipboardList,
@@ -49,6 +50,7 @@ const NAV_GROUPS: NavGroup[] = [
     heading: 'KIỂM DUYỆT',
     items: [
       { href: '/admin/dashboard', label: 'Kiểm duyệt tài liệu', icon: FileCheck2 },
+      { href: '/admin/video-lectures', label: 'Kiểm duyệt bài giảng', icon: Video },
       { href: '/admin/verifications', label: 'Xác nhận SV Dược', icon: UserCheck },
     ],
   },

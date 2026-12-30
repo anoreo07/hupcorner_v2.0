@@ -8,6 +8,7 @@ import { isAdminRole } from '@/lib/auth-helpers';
 import type { DocumentWithMajor } from '@/types/database';
 import {
   FileCheck2,
+  Video,
   UserCheck,
   BookUp,
   ClipboardList,
@@ -25,6 +26,7 @@ interface OverviewStats {
   totalDocs: number;
   pendingDocs: number;
   approvedDocs: number;
+  pendingVideos: number;
   pendingVerifications: number;
   publishedNotifications: number;
   recentPending: DocumentWithMajor[];
@@ -36,6 +38,7 @@ export default function AdminPortalPage() {
     totalDocs: 0,
     pendingDocs: 0,
     approvedDocs: 0,
+    pendingVideos: 0,
     pendingVerifications: 0,
     publishedNotifications: 0,
     recentPending: [],
@@ -45,19 +48,24 @@ export default function AdminPortalPage() {
   const loadOverview = useCallback(async () => {
     setLoading(true);
     try {
-      const [docsRes, verRes, notifRes] = await Promise.all([
+      const [docsRes, videosRes, verRes, notifRes] = await Promise.all([
         fetch('/api/admin/documents/all', { cache: 'no-store' }),
+        fetch('/api/admin/video-lectures', { cache: 'no-store' }),
         fetch('/api/admin/verifications', { cache: 'no-store' }),
         fetch('/api/admin/notifications', { cache: 'no-store' }),
       ]);
 
       const docs = docsRes.ok ? await docsRes.json() : [];
+      const videos = videosRes.ok ? await videosRes.json() : [];
       const verifications = verRes.ok ? await verRes.json() : [];
       const notifications = notifRes.ok ? await notifRes.json() : [];
 
       const docList: DocumentWithMajor[] = Array.isArray(docs) ? docs : [];
       const pendingList = docList.filter((d) => d.status === 'PENDING');
       const approvedCount = docList.filter((d) => d.status === 'APPROVED').length;
+      const pendingVideosCount = Array.isArray(videos)
+        ? videos.filter((v: any) => v.status === 'PENDING').length
+        : 0;
       const pendingVerCount = Array.isArray(verifications)
         ? verifications.filter((v: any) => v.status === 'PENDING').length
         : 0;
@@ -69,6 +77,7 @@ export default function AdminPortalPage() {
         totalDocs: docList.length,
         pendingDocs: pendingList.length,
         approvedDocs: approvedCount,
+        pendingVideos: pendingVideosCount,
         pendingVerifications: pendingVerCount,
         publishedNotifications: publishedNotifCount,
         recentPending: pendingList.slice(0, 5),
@@ -101,6 +110,16 @@ export default function AdminPortalPage() {
     },
     {
       num: '02',
+      title: 'Kiểm duyệt bài giảng',
+      description: 'Xem trước, chỉnh sửa thông tin, phê duyệt hoặc từ chối bài giảng video do sinh viên gửi lên.',
+      href: '/admin/video-lectures',
+      label: 'Bài giảng trực tuyến',
+      icon: Video,
+      badge: stats.pendingVideos > 0 ? `${stats.pendingVideos} chờ duyệt` : undefined,
+      urgent: stats.pendingVideos > 0,
+    },
+    {
+      num: '03',
       title: 'Xác nhận sinh viên Dược',
       description: 'Kiểm tra thẻ sinh viên và cấp quyền truy cập bài giảng cho sinh viên HUP.',
       href: '/admin/verifications',

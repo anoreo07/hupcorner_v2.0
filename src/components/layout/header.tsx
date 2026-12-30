@@ -107,16 +107,20 @@ function getNotificationIcon(type: string) {
       return <Award size={14} className="text-green-700 shrink-0 mt-0.5" />;
     case 'DOCUMENT_UPLOAD_SUCCESS':
     case 'VERIFICATION_APPROVED':
+    case 'VIDEO_APPROVED':
       return <CheckCircle2 size={14} className="text-green-700 shrink-0 mt-0.5" />;
     case 'DOCUMENT_UPLOAD_FAILED':
     case 'VERIFICATION_REJECTED':
     case 'DOCUMENT_REJECTED':
+    case 'VIDEO_REJECTED':
       return <XCircle size={14} className="text-red shrink-0 mt-0.5" />;
     case 'DOCUMENT_DELETED':
+    case 'VIDEO_DELETED':
     case 'FORUM_THREAD_DELETED':
     case 'FORUM_COMMENT_DELETED':
       return <Trash2 size={14} className="text-red shrink-0 mt-0.5" />;
     case 'DOCUMENT_UPDATED':
+    case 'VIDEO_UPDATED':
       return <FileEdit size={14} className="text-ink shrink-0 mt-0.5" />;
     case 'VERIFICATION_PENDING':
       return <Clock size={14} className="text-red shrink-0 mt-0.5" />;
