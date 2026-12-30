@@ -18,6 +18,7 @@ export function SeasonalOverlay() {
   const { event, vnYear, resolvedScene } = active;
   const decor = event.decor_config;
   const falling = resolvedScene?.falling;
+  const wishModal = resolvedScene?.wishModal;
 
   return (
     <>
@@ -37,9 +38,22 @@ export function SeasonalOverlay() {
         />
       )}
 
-      {/* Interactive lucky envelope (100% driven by decor_config.luckyEnvelope) */}
+      {/* Interactive lucky envelope (Lunar New Year, driven by decor_config.luckyEnvelope) */}
       {decor.luckyEnvelope && (
         <SeasonalLuckyEnvelope wishes={decor.luckyWishes} vnYear={vnYear} />
+      )}
+
+      {/* Generic Wish Modal (e.g. New Year gift box — Part B2, reuses SeasonalLuckyEnvelope) */}
+      {!decor.luckyEnvelope && wishModal && (
+        <SeasonalLuckyEnvelope
+          wishes={wishModal.wishes}
+          vnYear={vnYear}
+          eventName={wishModal.eventName}
+          badgeLabel={wishModal.badgeLabel}
+          title={wishModal.title}
+          anotherButtonLabel={wishModal.anotherButtonLabel}
+          triggerAriaLabel={wishModal.triggerAriaLabel}
+        />
       )}
     </>
   );

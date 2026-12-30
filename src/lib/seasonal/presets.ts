@@ -15,6 +15,15 @@ export const DEFAULT_LUCKY_WISHES: string[] = [
   'Liều hạnh phúc hôm nay: dùng cả ngày, không cần kê đơn!',
 ];
 
+export const DEFAULT_NEW_YEAR_GIFT_WISHES: string[] = [
+  'Năm mới {năm}: học ít mà nhớ lâu, thi nhanh mà điểm cao!',
+  'Chúc bạn một năm không trượt môn nào.',
+  'Chúc phản ứng nào cũng ra sản phẩm, thí nghiệm nào cũng đúng kết quả.',
+  'Bớt thức khuya, thêm sức khỏe, đủ tín chỉ!',
+  'Chúc mọi dự định năm cũ còn dang dở sẽ thành trong năm mới.',
+  'Một liều may mắn, dùng cả năm, không tác dụng phụ!',
+];
+
 /**
  * Priority hierarchy (strictly enforced):
  * - National Day (2/9): 100 > Mid-Autumn (85)
@@ -126,29 +135,113 @@ export const DEFAULT_SEASONAL_EVENTS: SeasonalEventConfig[] = [
       countdownToNewYear: true,
     },
     scene: {
-      props: [
-        { sprite: 'party-popper', anchor: 'left', scale: 3 },
-        { sprite: 'glowing-star', anchor: 'right', scale: 3, hideOnMobile: true },
-      ],
+      props: [],
       actors: [
-        { sprite: 'balloon', motion: 'drift', count: 3, draggable: true, speed: 0.45 },
+        {
+          sprite: 'balloon',
+          motion: 'drift',
+          count: 3,
+          draggable: true,
+          speed: 0.42,
+          upperHalfOnly: true,
+          tintFilters: [
+            'none',
+            'hue-rotate(195deg) saturate(1.15)',
+            'hue-rotate(42deg) saturate(1.2)',
+          ],
+        },
       ],
-      garland: ['star'],
-      garlandStyle: 'sprites',
-      falling: { kind: 'confetti-pixel', density: 36 },
+      garlandStyle: 'pattern',
+      garlandPattern: [
+        { kind: 'sprite', sprite: 'star' },
+        { kind: 'sprite', sprite: 'bell' },
+        { kind: 'bulb', color: '#d7261e' },
+        { kind: 'sprite', sprite: 'star' },
+        { kind: 'sprite', sprite: 'pill' },
+        { kind: 'bulb', color: '#1f8a5b' },
+      ],
+      shootingStar: {
+        sprite: 'shooting-star',
+        minIntervalMs: 20000,
+        maxIntervalMs: 30000,
+      },
+      falling: { kind: 'confetti-pixel', density: 32 },
       fireworks: {
-        colors: ['#d7261e', '#c77700', '#1d5fd1', '#7a2fb5'],
+        mode: 'hanoi-newyear',
+        rocketSprite: 'pill',
+        scheduleByPhase: true,
+        clickToLaunch: true,
+        colors: ['#d7261e', '#c77700', '#1d5fd1', '#7a2fb5', '#1f8a5b'],
         dates: [
+          { month: 12, day: 28 },
+          { month: 12, day: 29 },
+          { month: 12, day: 30 },
           { month: 12, day: 31 },
           { month: 1, day: 1 },
+          { month: 1, day: 2 },
+          { month: 1, day: 3 },
         ],
       },
       cardCorner: 'confetti-ball',
-      logoAccent: { sprite: 'glowing-star', kind: 'beside-pixel' },
+      logoAccent: { sprite: 'party-hat', kind: 'hat-pixel' },
       clockSnow: false,
+      clockTopDecor: {
+        leftSprite: 'mantel-clock',
+        rightSprite: 'cat-orange',
+        rightHat: 'party-hat',
+        jumpOnMidnight: true,
+      },
       countdownOnDec31: true,
-      emptyMascot: 'party-popper',
-      mobileClockMascot: { sprite: 'party-popper', motion: 'bounce' },
+      countdownMode: 'boxes',
+      heroSkyline: {
+        enabled: true,
+        cityTile: 'city-tile',
+        bridge: {
+          sprite: 'cau-long-bien',
+          spans: 3,
+        },
+        landmarks: [
+          { sprite: 'khue-van-cac', leftPercent: 23, showOnMobile: false },
+          { sprite: 'thap-rua', leftPercent: 82, showOnMobile: true },
+        ],
+        yearBoard: {
+          desktopScale: 5,
+          mobileScale: 3,
+        },
+        characters: {
+          pacingCat: { sprite: 'cat-orange', hat: 'party-hat', draggable: true },
+          band: {
+            catSprite: 'cat-black',
+            hat: 'party-hat',
+            trumpetSprite: 'trumpet',
+            drumSprite: 'drum',
+            notesSprite: 'music-notes',
+            draggable: true,
+          },
+          partyProps: {
+            testTubeSprite: 'test-tube',
+            cakeSprite: 'cake',
+            giftSprite: 'gift',
+            giftInteractive: true,
+          },
+          owl: { sprite: 'owl' },
+        },
+      },
+      wishModal: {
+        eventName: 'hup-open-newyear-gift',
+        badgeLabel: 'QUÀ NĂM MỚI • {năm}',
+        title: 'Lời chúc năm mới {năm}',
+        anotherButtonLabel: 'Mở quà khác',
+        triggerAriaLabel: 'Mở hộp quà nhận lời chúc năm mới',
+        wishes: DEFAULT_NEW_YEAR_GIFT_WISHES,
+      },
+      emptyMascot: 'cat-orange',
+      emptyMascotHat: 'party-hat',
+      mobileClockMascot: {
+        sprite: 'cat-orange',
+        hat: 'party-hat',
+        motion: 'bounce',
+      },
     },
     lunar_override_start: null,
     lunar_override_end: null,

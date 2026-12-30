@@ -3,10 +3,20 @@
 import React, { createContext, useContext, useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { DEFAULT_SEASONAL_EVENTS } from '@/lib/seasonal/presets';
-import { buildResolvedPayload, getPrimaryDisplayWindow, resolveActiveEvent } from '@/lib/seasonal/resolver';
-import { createClock, parsePreviewTimestamp } from '@/lib/seasonal/clock';
+import {
+  buildResolvedPayload,
+  findMatchingWindow,
+  getPrimaryDisplayWindow,
+  getVietnamDateParts,
+  resolveActiveEvent,
+} from '@/lib/seasonal/resolver';
+import {
+  computeClockOffsetMs,
+  createClock,
+  parsePreviewTimestamp,
+} from '@/lib/seasonal/clock';
 import { SEASONAL_EVENT_KEYS } from '@/lib/seasonal/types';
-import type { ResolvedSeasonalEvent, SeasonalEventKey } from '@/lib/seasonal/types';
+import type { ResolvedSeasonalEvent, SeasonalEventConfig, SeasonalEventKey } from '@/lib/seasonal/types';
 
 export const EFFECTS_DISABLED_STORAGE_KEY = 'hup_corner_seasonal_disabled';
 export const ADMIN_PREVIEW_STORAGE_KEY = 'hup_admin_seasonal_preview';
@@ -19,7 +29,7 @@ interface SeasonalContextValue {
   reducedMotion: boolean;
   shouldAnimate: boolean;
   isPreview: boolean;
-  /** Unified Vietnam-aware time source (ticks normally from preview time when previewing in dev) */
+  /** Unified Vietnam-aware time source (synced once to server time, or ticking from dev preview time) */
   getNow: () => Date;
   isSimulatedTime: boolean;
   toggleEffectsDisabled: () => void;
@@ -49,6 +59,15 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
   const [reducedMotion, setReducedMotion] = useState(false);
   const [isSimulatedTime, setIsSimulatedTime] = useState(false);
   const clockRef = useRef(createClock(null));
+
+  // Track dev preview mode so crossing midnight (e.g. 03/01 -> 04/01) seamlessly transitions events
+  const previewStateRef = useRef<{
+    mode: 'none' | 'date-auto' | 'event-explicit';
+    preset: SeasonalEventConfig | null;
+    startedInsideWindow: boolean;
+  }>({ mode: 'none', preset: null, startedInsideWindow: false });
+
+  const lastResolvedIsoRef = useRef<string | null>(null);
 
   const getNow = useCallback(() => clockRef.current.getNow(), []);
 
@@ -80,7 +99,7 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
     const isDev = process.env.NODE_ENV === 'development';
 
     // 0. Dev-only URL preview: ?event=<id>&date=YYYY-MM-DD&time=HH:MM:SS
-    // Strictly disabled in production so normal users always see real wall-clock time.
+    // Strictly disabled in production so normal users always see real server-synced time.
     if (isDev && typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const devEvent = params.get('event');
@@ -105,11 +124,23 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
         setIsSimulatedTime(clock.isSimulated);
 
         const refDate = clock.getNow();
+        lastResolvedIsoRef.current = getVietnamDateParts(refDate).isoDate;
+
         if (matchedPreset) {
+          previewStateRef.current = {
+            mode: 'event-explicit',
+            preset: matchedPreset,
+            startedInsideWindow: Boolean(findMatchingWindow(matchedPreset, refDate)),
+          };
           setRawActive(buildResolvedPayload(matchedPreset, refDate, { isPreview: true }));
           return;
         }
         if (devDate) {
+          previewStateRef.current = {
+            mode: 'date-auto',
+            preset: null,
+            startedInsideWindow: false,
+          };
           const resolved = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, refDate);
           setRawActive(resolved ? { ...resolved, isPreview: true } : null);
           return;
@@ -117,7 +148,7 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    // Reset clock to real wall-clock time unless an Admin preview specifies an event date
+    previewStateRef.current = { mode: 'none', preset: null, startedInsideWindow: false };
     clockRef.current = createClock(null);
     setIsSimulatedTime(false);
 
@@ -139,6 +170,7 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
         if (previewRes.ok) {
           const previewJson = await previewRes.json();
           if (previewJson?.active) {
+            lastResolvedIsoRef.current = previewJson.active.vnDateIso ?? null;
             setRawActive(previewJson.active);
             return;
           }
@@ -152,25 +184,74 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    // 2. Fetch public active event from server; fallback to code presets if API fails
+    // 2. Fetch public active event & one-shot server timestamp to compute device clock offset
+    const reqStartMs = Date.now();
     try {
       const res = await fetch('/api/seasonal/active', { cache: 'no-store' });
       if (res.ok) {
+        const reqEndMs = Date.now();
         const json = await res.json();
+        if (typeof json?.serverTimeMs === 'number') {
+          const offsetMs = computeClockOffsetMs(json.serverTimeMs, reqEndMs, reqEndMs - reqStartMs);
+          clockRef.current = createClock(null, reqEndMs, () => Date.now(), offsetMs);
+        }
+        lastResolvedIsoRef.current = getVietnamDateParts(clockRef.current.getNow()).isoDate;
         setRawActive(json?.active ?? null);
         return;
       }
     } catch {
-      // fallback below
+      // fallback below using local device clock
     }
 
-    const fallback = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, clockRef.current.getNow());
+    const now = clockRef.current.getNow();
+    lastResolvedIsoRef.current = getVietnamDateParts(now).isoDate;
+    const fallback = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, now);
     setRawActive(fallback);
   }, []);
 
   useEffect(() => {
     loadSeasonal();
   }, [loadSeasonal, pathname]);
+
+  // Watch for Vietnam date rollover (00:00:00 GMT+7) so events transition cleanly live
+  // (e.g., 2026-12-31 -> 2027-01-01 updates vnDateIso, and 2027-01-03 -> 2027-01-04 switches to Winter)
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const now = clockRef.current.getNow();
+      const iso = getVietnamDateParts(now).isoDate;
+      if (!lastResolvedIsoRef.current) {
+        lastResolvedIsoRef.current = iso;
+        return;
+      }
+      if (iso === lastResolvedIsoRef.current) return;
+      lastResolvedIsoRef.current = iso;
+
+      const pv = previewStateRef.current;
+      if (pv.mode === 'date-auto') {
+        const resolved = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, now);
+        setRawActive(resolved ? { ...resolved, isPreview: true } : null);
+        return;
+      }
+      if (pv.mode === 'event-explicit' && pv.preset) {
+        // If preview started inside the event's natural date range and just crossed past its end date,
+        // transition naturally to whatever AUTO event takes over (e.g. Jan 3 -> Jan 4 switches to Winter).
+        if (pv.startedInsideWindow && !findMatchingWindow(pv.preset, now)) {
+          previewStateRef.current = { mode: 'date-auto', preset: null, startedInsideWindow: false };
+          const resolved = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, now);
+          setRawActive(resolved ? { ...resolved, isPreview: true } : null);
+        } else {
+          setRawActive(buildResolvedPayload(pv.preset, now, { isPreview: true }));
+        }
+        return;
+      }
+
+      // Normal production rollover: re-fetch active event once for the new day
+      loadSeasonal();
+    }, 1000);
+
+    return () => clearInterval(id);
+  }, [loadSeasonal]);
 
   const toggleEffectsDisabled = useCallback(() => {
     setEffectsDisabled((prev) => {
@@ -197,6 +278,7 @@ export function SeasonalProvider({ children }: { children: React.ReactNode }) {
         window.history.replaceState({}, '', url.toString());
       }
     }
+    previewStateRef.current = { mode: 'none', preset: null, startedInsideWindow: false };
     clockRef.current = createClock(null);
     setIsSimulatedTime(false);
     loadSeasonal();

@@ -15,10 +15,15 @@ import {
   pickNextLuckyWishIndex,
 } from '../src/lib/seasonal/sprites';
 import {
+  computeClockOffsetMs,
   createClock,
   getCountdownToNewYear,
   getNewYearDisplayYear,
+  getNewYearPhase,
+  hasCelebratedYear,
   parsePreviewTimestamp,
+  resolveCelebrationTrigger,
+  type StorageLike,
 } from '../src/lib/seasonal/clock';
 
 test('Lunar calendar: Tết 2007 theo giờ Việt Nam (GMT+7) là 17/02/2007 (khác Trung Quốc 18/02/2007)', () => {
@@ -289,4 +294,126 @@ test('Wave 2 Outlined sprites, event polish, mobile mascot & non-repeating lucky
     }
     prev = next;
   }
+});
+
+test('Hanoi New Year Eve: năm trước/sau nửa đêm, các mốc giờ VN, độ lệch server, không chạy lại màn chào khi reload', () => {
+  // 1. Registered 15 custom SVGs (city-tile, landmarks, digits 0-9, party-hat)
+  for (const svg of [
+    'city-tile',
+    'thap-rua',
+    'khue-van-cac',
+    'cau-long-bien',
+    'party-hat',
+    'digit-0',
+    'digit-1',
+    'digit-2',
+    'digit-3',
+    'digit-4',
+    'digit-5',
+    'digit-6',
+    'digit-7',
+    'digit-8',
+    'digit-9',
+  ]) {
+    assert.equal(getSpriteSrc(svg), `/event-sprites/${svg}.svg`);
+    const dims = getSpriteNativeSize(svg);
+    assert.ok(dims && dims.width > 0 && dims.height > 0, `Missing SVG dimensions for ${svg}`);
+  }
+
+  // 2. Year board & timeline phases strictly in Asia/Ho_Chi_Minh (independent of host TZ)
+  // 2026-12-30 10:00 VN == 03:00 UTC -> pre_eve (12–15s), boardYear = 2026, celebrationYear = 2027
+  const pDec30 = getNewYearPhase(new Date('2026-12-30T03:00:00Z'));
+  assert.equal(pDec30.phase, 'pre_eve');
+  assert.equal(pDec30.boardYear, 2026);
+  assert.equal(pDec30.celebrationYear, 2027);
+  assert.equal(pDec30.fireworksAllowed, true);
+  assert.deepEqual(pDec30.fireworkIntervalMs, [12000, 15000]);
+
+  // 2026-12-31 15:00 VN == 08:00 UTC -> eve_day (6–8s)
+  const pDec31Day = getNewYearPhase(new Date('2026-12-31T08:00:00Z'));
+  assert.equal(pDec31Day.phase, 'eve_day');
+  assert.equal(pDec31Day.boardYear, 2026);
+  assert.deepEqual(pDec31Day.fireworkIntervalMs, [6000, 8000]);
+
+  // 2026-12-31 23:30 VN == 16:30 UTC -> eve_late (4–5s, windows lighting up)
+  const pDec31Late = getNewYearPhase(new Date('2026-12-31T16:30:00Z'));
+  assert.equal(pDec31Late.phase, 'eve_late');
+  assert.equal(pDec31Late.boardYear, 2026);
+  assert.deepEqual(pDec31Late.fireworkIntervalMs, [4000, 5000]);
+  assert.ok(pDec31Late.extraWindowLitRatio > 0.5 && pDec31Late.extraWindowLitRatio < 0.96);
+
+  // 2026-12-31 23:59:55 VN == 16:59:55 UTC -> final_ten (fireworks STOPPED, countdown = 5s)
+  const pFinal10 = getNewYearPhase(new Date('2026-12-31T16:59:55Z'));
+  assert.equal(pFinal10.phase, 'final_ten');
+  assert.equal(pFinal10.boardYear, 2026);
+  assert.equal(pFinal10.fireworksAllowed, false);
+  assert.equal(pFinal10.isFinalTenSeconds, true);
+  const cd5 = getCountdownToNewYear(new Date('2026-12-31T16:59:55Z'), 2027);
+  assert.equal(cd5.expired, false);
+  assert.equal(cd5.seconds, 5);
+
+  // 2027-01-01 00:00:00 VN == 2026-12-31T17:00:00Z -> board flips to 2027!
+  // Note: in UTC/US timezones this instant is still Dec 31, 2026, yet VN time MUST already be 2027!
+  const pMidnight = getNewYearPhase(new Date('2026-12-31T17:00:00Z'));
+  assert.equal(pMidnight.phase, 'post_midnight_30m');
+  assert.equal(pMidnight.boardYear, 2027);
+  assert.equal(pMidnight.celebrationYear, 2027);
+  assert.equal(pMidnight.showCountdown, false);
+  const cdZero = getCountdownToNewYear(new Date('2026-12-31T17:00:00Z'), 2027);
+  assert.equal(cdZero.expired, true);
+  assert.equal(cdZero.totalSeconds, 0);
+
+  // 2027-01-01 09:00 VN == 02:00 UTC -> new_year_days (10–12s, countdown hidden)
+  const pJan1Morning = getNewYearPhase(new Date('2027-01-01T02:00:00Z'));
+  assert.equal(pJan1Morning.phase, 'new_year_days');
+  assert.equal(pJan1Morning.boardYear, 2027);
+  assert.equal(pJan1Morning.showCountdown, false);
+  assert.deepEqual(pJan1Morning.fireworkIntervalMs, [10000, 12000]);
+
+  // 3. Server clock offset correction (device clock drifted 45s behind server, 200ms RTT)
+  const serverNow = Date.parse('2026-12-31T23:59:55+07:00');
+  const clientDrifted = serverNow - 45000;
+  const offset = computeClockOffsetMs(serverNow, clientDrifted, 200);
+  assert.equal(offset, 45100);
+  const syncedClock = createClock(null, clientDrifted, () => clientDrifted, offset);
+  assert.equal(syncedClock.isSimulated, false);
+  assert.equal(syncedClock.getNow().getTime(), serverNow + 100);
+
+  // 4. Midnight & post-midnight celebration localStorage guard (no replay on page reload)
+  const mem = new Map<string, string>();
+  const mockStorage: StorageLike = {
+    getItem: (k) => mem.get(k) ?? null,
+    setItem: (k, v) => {
+      mem.set(k, v);
+    },
+  };
+
+  // Fresh visit at 00:10 Jan 1 -> 6s short welcome ONCE
+  const jan1_0010 = new Date('2027-01-01T00:10:00+07:00');
+  const firstVisit = resolveCelebrationTrigger(jan1_0010, false, mockStorage);
+  assert.equal(firstVisit.mode, 'short');
+  assert.equal(firstVisit.durationMs, 6000);
+  assert.equal(hasCelebratedYear(2027, mockStorage), true);
+
+  // Reload at 00:11 Jan 1 -> does NOT replay
+  const reloadVisit = resolveCelebrationTrigger(new Date('2027-01-01T00:11:00+07:00'), false, mockStorage);
+  assert.equal(reloadVisit.mode, 'none');
+
+  // Fresh live midnight crossing -> full 25s celebration
+  mem.clear();
+  const liveCross = resolveCelebrationTrigger(new Date('2027-01-01T00:00:00+07:00'), true, mockStorage);
+  assert.equal(liveCross.mode, 'full');
+  assert.equal(liveCross.durationMs, 25000);
+  assert.equal(hasCelebratedYear(2027, mockStorage), true);
+
+  // 5. New Year gift wishes interpolate {năm} dynamically & 03/01 -> 04/01 transitions to Winter
+  const resNY = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, new Date('2026-12-31T08:00:00Z'));
+  assert.equal(resNY?.event.event_key, 'new_year');
+  assert.equal(resNY?.resolvedScene?.heroSkyline?.enabled, true);
+  assert.ok(resNY?.resolvedScene?.wishModal?.wishes[0].includes('2027'));
+
+  const resJan3End = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, new Date('2027-01-03T23:59:50+07:00'));
+  assert.equal(resJan3End?.event.event_key, 'new_year');
+  const resJan4Start = resolveActiveEvent(DEFAULT_SEASONAL_EVENTS, 'AUTO', null, new Date('2027-01-04T00:00:00+07:00'));
+  assert.equal(resJan4Start?.event.event_key, 'winter');
 });

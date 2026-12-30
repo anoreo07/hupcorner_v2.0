@@ -47,16 +47,28 @@ export interface SceneActor {
   avoidGroundProps?: boolean;
   /** Interactive button action on click (<5px drag movement), e.g. opening the lucky wish card */
   interactiveAction?: 'lucky-envelope';
+  /** Per-instance CSS filter tints (e.g. multi-colored balloons without extra images) */
+  tintFilters?: string[];
+  /** Restrict air/drift motion to the upper half of the topbar stage */
+  upperHalfOnly?: boolean;
 }
 
 export interface SceneMobileClockMascot {
   sprite: string;
   motion: 'bounce' | 'walk' | 'hop' | 'sideways' | 'static';
+  hat?: string;
   flagpole?: boolean;
   rightCompanion?: {
     sprite: string;
     interactiveAction?: 'lucky-envelope';
   };
+}
+
+export interface SceneClockTopDecor {
+  leftSprite: string;
+  rightSprite: string;
+  rightHat?: string;
+  jumpOnMidnight?: boolean;
 }
 
 export interface SceneFallingConfig {
@@ -70,26 +82,94 @@ export interface SceneFireworksConfig {
   colors: string[];
   /** Specific solar dates (VN time) when hero fireworks run */
   dates: Array<{ month: number; day: number }>;
+  /** 'classic' = existing 4px radial burst; 'hanoi-newyear' = 5px grid pooled ring/willow/star + pill rocket */
+  mode?: 'classic' | 'hanoi-newyear';
+  rocketSprite?: string;
+  scheduleByPhase?: boolean;
+  clickToLaunch?: boolean;
 }
 
 export interface SceneLogoAccent {
   sprite: string;
-  kind: 'santa-hat' | 'beside-pixel' | 'beside-vector';
+  kind: 'santa-hat' | 'hat-pixel' | 'beside-pixel' | 'beside-vector';
+}
+
+export type GarlandPatternItem =
+  | { kind: 'sprite'; sprite: string }
+  | { kind: 'bulb'; color: string };
+
+export interface SceneShootingStarConfig {
+  sprite: string;
+  minIntervalMs: number;
+  maxIntervalMs: number;
+}
+
+export interface SceneWishModalConfig {
+  eventName: string;
+  badgeLabel: string;
+  title: string;
+  anotherButtonLabel: string;
+  triggerAriaLabel: string;
+  wishes: string[];
+}
+
+export interface SceneHeroSkylineConfig {
+  /** Single-boolean kill-switch to quickly disable the New Year skyline & midnight celebration if needed */
+  enabled: boolean;
+  cityTile: string;
+  bridge: {
+    sprite: string;
+    spans: number;
+  };
+  landmarks: Array<{
+    sprite: string;
+    leftPercent: number;
+    showOnMobile?: boolean;
+  }>;
+  yearBoard: {
+    desktopScale: 4 | 5;
+    mobileScale: 2 | 3;
+  };
+  characters: {
+    pacingCat: { sprite: string; hat: string; draggable: boolean };
+    band: {
+      catSprite: string;
+      hat: string;
+      trumpetSprite: string;
+      drumSprite: string;
+      notesSprite: string;
+      draggable: boolean;
+    };
+    partyProps: {
+      testTubeSprite: string;
+      cakeSprite: string;
+      giftSprite: string;
+      giftInteractive: boolean;
+    };
+    owl: { sprite: string };
+  };
 }
 
 export interface EventScene {
   props: SceneProp[];
   actors: SceneActor[];
   garland?: string[];
-  garlandStyle?: 'sprites' | 'bulbs-with-sprites' | 'pennant-vn' | 'hibiscus-pennant';
+  garlandStyle?: 'sprites' | 'bulbs-with-sprites' | 'pennant-vn' | 'hibiscus-pennant' | 'pattern';
+  garlandPattern?: GarlandPatternItem[];
+  shootingStar?: SceneShootingStarConfig;
   tickerSeparator?: 'default' | 'snowflake-gold';
   falling?: SceneFallingConfig;
   fireworks?: SceneFireworksConfig;
   cardCorner?: string;
   logoAccent?: SceneLogoAccent;
   clockSnow?: boolean;
+  clockTopDecor?: SceneClockTopDecor;
   countdownOnDec31?: boolean;
+  countdownMode?: 'compact' | 'boxes';
+  heroSkyline?: SceneHeroSkylineConfig;
+  wishModal?: SceneWishModalConfig;
   emptyMascot?: string;
+  emptyMascotHat?: string;
   /** Mobile (<768px) mascot perched on the top edge of the "Giờ Hà Nội" card */
   mobileClockMascot?: SceneMobileClockMascot;
   /** Dynamic lunar flags resolved by resolver (zero event-name checks in components) */

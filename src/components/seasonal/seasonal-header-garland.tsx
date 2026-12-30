@@ -19,11 +19,72 @@ export function SeasonalHeaderGarland() {
 
   const scene = active.resolvedScene;
   const garlandSprites = scene?.garland ?? [];
+  const garlandPattern = scene?.garlandPattern ?? [];
   const style = scene?.garlandStyle;
-  const hasSceneGarland = Boolean(style || garlandSprites.length > 0);
+  const hasSceneGarland = Boolean(style || garlandSprites.length > 0 || garlandPattern.length > 0);
 
   if (!hasSceneGarland && !active.event.decor_config.headerGarland) {
     return null;
+  }
+
+  // Mode 0: Mixed sprite + alternating bulb rhythm (e.g. star, bell, red bulb, star, pill, green bulb)
+  if (style === 'pattern' && garlandPattern.length > 0) {
+    const count = 36;
+    let bulbOrder = 0;
+    return (
+      <div
+        aria-hidden="true"
+        className="pointer-events-none select-none absolute left-0 right-0 top-full h-[26px] overflow-hidden z-20 flex flex-nowrap items-start"
+      >
+        {Array.from({ length: count }, (_, idx) => {
+          const item = garlandPattern[idx % garlandPattern.length];
+          const isBulb = item.kind === 'bulb';
+          const currentBulbIdx = isBulb ? bulbOrder++ : 0;
+
+          return (
+            <div key={idx} className="relative w-[62px] h-[26px] shrink-0 flex justify-center">
+              <svg
+                viewBox="0 0 62 14"
+                className="absolute left-0 top-0 w-[62px] h-[14px] overflow-visible"
+              >
+                <path
+                  d="M0,1 Q31,9 62,1"
+                  fill="none"
+                  stroke="#222222"
+                  strokeWidth="1.05"
+                  strokeOpacity="0.72"
+                />
+                {isBulb && (
+                  <>
+                    <rect x="29.5" y="4.2" width="3" height="2.4" fill="#222222" />
+                    <circle
+                      cx="31"
+                      cy="9.2"
+                      r="3.1"
+                      fill={item.color}
+                      className={shouldAnimate ? 'seasonal-motion seasonal-bulb-slow' : ''}
+                      style={
+                        shouldAnimate
+                          ? {
+                              animationDuration: '4.6s',
+                              animationDelay: currentBulbIdx % 2 === 0 ? '0s' : '2.3s',
+                            }
+                          : undefined
+                      }
+                    />
+                  </>
+                )}
+              </svg>
+              {!isBulb && (
+                <div className="relative z-10 mt-[3px]">
+                  <PixelSprite name={item.sprite} scale={2} />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
   }
 
   // Mode 1: CSS red/gold triangular pennants (2/9 National Day — never repeats national flag)

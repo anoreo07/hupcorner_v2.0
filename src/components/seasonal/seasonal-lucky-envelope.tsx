@@ -9,16 +9,29 @@ import { pickNextLuckyWishIndex } from '@/lib/seasonal/sprites';
 interface SeasonalLuckyEnvelopeProps {
   wishes?: string[];
   vnYear: number;
+  eventName?: string;
+  badgeLabel?: string;
+  title?: string;
+  anotherButtonLabel?: string;
+  triggerAriaLabel?: string;
 }
 
 /**
- * Editorial Lunar New Year Lucky Wish dialog triggered directly by clicking the pixel
- * red-envelope `<button aria-label="Mở bao lì xì">` on desktop topbar or mobile clock card.
- * - Fits comfortably inside 320px screens.
- * - Closes via button, Escape key, or backdrop click, restoring focus to the triggering envelope.
- * - Never repeats the same wish consecutively; uses aria-live="polite".
+ * Editorial Wish dialog reused for both:
+ * - Lunar New Year red-envelope (`hup-open-lucky-envelope`)
+ * - New Year gift box (`hup-open-newyear-gift`)
+ * Fits comfortably inside 320px screens, closes via button / Esc / backdrop,
+ * restores focus to the triggering button, never repeats consecutive wishes, uses aria-live="polite".
  */
-export function SeasonalLuckyEnvelope({ wishes, vnYear }: SeasonalLuckyEnvelopeProps) {
+export function SeasonalLuckyEnvelope({
+  wishes,
+  vnYear,
+  eventName = 'hup-open-lucky-envelope',
+  badgeLabel,
+  title = 'Lời chúc đầu xuân',
+  anotherButtonLabel = 'Mở bao khác',
+  triggerAriaLabel = 'Mở bao lì xì',
+}: SeasonalLuckyEnvelopeProps) {
   const pool = wishes && wishes.length > 0 ? wishes : DEFAULT_LUCKY_WISHES;
   const [open, setOpen] = useState(false);
   const [wishIdx, setWishIdx] = useState<number>(0);
@@ -36,10 +49,10 @@ export function SeasonalLuckyEnvelope({ wishes, vnYear }: SeasonalLuckyEnvelopeP
       if (trigger && document.contains(trigger)) {
         trigger.focus();
       } else {
-        document.querySelector<HTMLButtonElement>('button[aria-label="Mở bao lì xì"]')?.focus();
+        document.querySelector<HTMLButtonElement>(`button[aria-label="${triggerAriaLabel}"]`)?.focus();
       }
     }, 0);
-  }, []);
+  }, [triggerAriaLabel]);
 
   useEffect(() => {
     const onOpenEvent = (e: Event) => {
@@ -48,9 +61,9 @@ export function SeasonalLuckyEnvelope({ wishes, vnYear }: SeasonalLuckyEnvelopeP
       setWishIdx((prev) => pickNextLuckyWishIndex(pool.length, open ? prev : null));
       setOpen(true);
     };
-    window.addEventListener('hup-open-lucky-envelope', onOpenEvent);
-    return () => window.removeEventListener('hup-open-lucky-envelope', onOpenEvent);
-  }, [pool.length, open]);
+    window.addEventListener(eventName, onOpenEvent);
+    return () => window.removeEventListener(eventName, onOpenEvent);
+  }, [pool.length, open, eventName]);
 
   useEffect(() => {
     if (!open) return;
@@ -68,10 +81,11 @@ export function SeasonalLuckyEnvelope({ wishes, vnYear }: SeasonalLuckyEnvelopeP
   if (!open) return null;
 
   const canChi = getCanChiYear(vnYear);
+  const resolvedBadge = badgeLabel ?? `LÌ XÌ HỌC TẬP • ${canChi.toUpperCase()} ${vnYear}`;
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-[120] bg-ink/50 flex items-center justify-center p-3 sm:p-4"
       onClick={handleClose}
       role="dialog"
       aria-modal="true"
@@ -84,10 +98,10 @@ export function SeasonalLuckyEnvelope({ wishes, vnYear }: SeasonalLuckyEnvelopeP
         <div className="bg-paper-light px-4 sm:px-5 py-3.5 flex items-center justify-between gap-2 border-b-2 border-ink">
           <div className="min-w-0">
             <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-red">
-              LÌ XÌ HỌC TẬP • {canChi.toUpperCase()} {vnYear}
+              {resolvedBadge}
             </p>
             <h3 id="lucky-wish-title" className="font-serif text-lg sm:text-xl font-bold text-ink mt-0.5">
-              Lời chúc đầu xuân
+              {title}
             </h3>
           </div>
           <button
@@ -115,7 +129,7 @@ export function SeasonalLuckyEnvelope({ wishes, vnYear }: SeasonalLuckyEnvelopeP
               onClick={pickNext}
               className="inline-flex items-center justify-center gap-1.5 min-h-[40px] border border-ink bg-paper-light px-3.5 py-2 font-mono text-[11px] uppercase tracking-wider text-ink hover:bg-ink hover:text-paper transition-colors"
             >
-              <RefreshCw size={13} /> Mở bao khác
+              <RefreshCw size={13} /> {anotherButtonLabel}
             </button>
             <button
               type="button"

@@ -32,6 +32,18 @@ function renderLogoAccent(accent: SceneLogoAccent): React.ReactNode {
     );
   }
 
+  if (accent.kind === 'hat-pixel') {
+    // Pixel party-hat x2 (18x18px) tilted cleanly at top-left corner of "HUP", never covering letter strokes
+    return (
+      <span
+        aria-hidden="true"
+        className="pointer-events-none select-none absolute -top-[15px] -left-[6px] -rotate-[20deg] z-10"
+      >
+        <PixelSprite name={accent.sprite} scale={2} />
+      </span>
+    );
+  }
+
   if (accent.kind === 'beside-vector') {
     return (
       <span

@@ -129,6 +129,40 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
     isMobile: false,
   });
   const [shakingId, setShakingId] = useState<string | null>(null);
+  const [shootingKey, setShootingKey] = useState<number>(0);
+  const [shootingVisible, setShootingVisible] = useState(false);
+
+  // Occasional shooting star streaking across topbar (A4: every 20–30s when configured)
+  useEffect(() => {
+    const cfg = scene?.shootingStar;
+    if (!cfg || !shouldAnimate || bounds.isMobile || bounds.width < MIN_STAGE_WIDTH) {
+      setShootingVisible(false);
+      return;
+    }
+
+    let waitTimer: ReturnType<typeof setTimeout> | null = null;
+    let hideTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleNext = (initialDelay?: number) => {
+      const wait =
+        initialDelay ??
+        cfg.minIntervalMs + Math.random() * Math.max(0, cfg.maxIntervalMs - cfg.minIntervalMs);
+      waitTimer = setTimeout(() => {
+        if (!document.hidden) {
+          setShootingKey((k) => k + 1);
+          setShootingVisible(true);
+          hideTimer = setTimeout(() => setShootingVisible(false), 1600);
+        }
+        scheduleNext();
+      }, wait);
+    };
+
+    scheduleNext(6500);
+    return () => {
+      if (waitTimer) clearTimeout(waitTimer);
+      if (hideTimer) clearTimeout(hideTimer);
+    };
+  }, [scene?.shootingStar, shouldAnimate, bounds.isMobile, bounds.width]);
 
   useEffect(() => {
     const measure = () => {
@@ -176,7 +210,7 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
   }, [barRef, leftRef, rightRef, active?.event.event_key]);
 
   // Expand animated actor specs (mobile caps to max 1 non-draggable actor)
-  const actorSpecs: Array<{ id: string; spec: SceneActor; index: number }> = [];
+  const actorSpecs: Array<{ id: string; spec: SceneActor; index: number; instanceIdx: number }> = [];
   if (scene && shouldAnimate && bounds.width >= MIN_STAGE_WIDTH) {
     let idx = 0;
     for (const actor of scene.actors) {
@@ -187,6 +221,7 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
           id: `${active.event.event_key}-${actor.sprite}-${idx}`,
           spec: bounds.isMobile ? { ...actor, draggable: false } : actor,
           index: idx,
+          instanceIdx: i,
         });
         idx += 1;
       }
@@ -280,8 +315,11 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
       const startX = minX + ((index + 0.5) / Math.max(1, actorSpecs.length)) * span;
       const groundY = Math.max(0, stageH - height);
       const isAir = spec.motion === 'fly' || spec.motion === 'drift';
+      const upperMaxY = Math.max(4, Math.floor(stageH * 0.45) - Math.round(height * 0.4));
       const baseY = isAir
-        ? Math.max(4, Math.min(groundY - 12, 6 + (index % 3) * 8))
+        ? spec.upperHalfOnly
+          ? Math.max(2, Math.min(upperMaxY, 3 + (index % 3) * 5))
+          : Math.max(4, Math.min(groundY - 12, 6 + (index % 3) * 8))
         : groundY;
 
       const baseSpeed = (spec.speed ?? 0.5) * (0.88 + (index % 3) * 0.12);
@@ -375,9 +413,12 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
           const hopHeight = Math.round((Math.abs(Math.sin(rt.phase)) * 9) / 3) * 3;
           rt.y = Math.max(2, rt.baseY - hopHeight);
         } else if (isAir) {
-          const driftAmp = rt.spec.motion === 'drift' ? 5 : 4;
+          const driftAmp = rt.spec.motion === 'drift' ? 4 : 4;
           const offset = Math.round((Math.sin(rt.phase) * driftAmp) / 2) * 2;
-          rt.y = Math.max(4, Math.min(groundFloor, rt.baseY + offset));
+          const maxAirY = rt.spec.upperHalfOnly
+            ? Math.max(6, Math.floor(stageH * 0.5) - Math.round(rt.height * 0.45))
+            : groundFloor;
+          rt.y = Math.max(2, Math.min(maxAirY, rt.baseY + offset));
         } else {
           rt.y = rt.baseY;
         }
@@ -585,12 +626,27 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
         );
       })}
 
+      {/* Occasional Shooting Star streaking across topbar (A4) */}
+      {shootingVisible && scene.shootingStar && (
+        <div
+          key={shootingKey}
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute top-[6px] left-0 z-10 seasonal-shooting-star"
+        >
+          <PixelSprite name={scene.shootingStar.sprite} scale={2} />
+        </div>
+      )}
+
       {/* Moving Actors (disabled when "Tắt hiệu ứng" or prefers-reduced-motion is active) */}
       {shouldAnimate &&
-        actorSpecs.map(({ id, spec }) => {
+        actorSpecs.map(({ id, spec, instanceIdx }) => {
           const canDrag = spec.draggable && !bounds.isMobile;
           const isConvoy = Boolean(spec.convoy && spec.convoy.length > 0);
           const isLuckyButton = spec.interactiveAction === 'lucky-envelope';
+          const tintFilter =
+            spec.tintFilters && spec.tintFilters.length > 0
+              ? spec.tintFilters[instanceIdx % spec.tintFilters.length]
+              : undefined;
           const bounceClass =
             spec.motion === 'walk' || spec.motion === 'sideways'
               ? 'seasonal-pixel-bounce'
@@ -605,7 +661,11 @@ export function SeasonalTopbarStage({ barRef, leftRef, rightRef }: SeasonalTopba
               }}
             >
               <div className={`flex items-end ${bounceClass} ${shakeClass}`}>
-                <PixelSprite name={spec.sprite} scale={3} />
+                <PixelSprite
+                  name={spec.sprite}
+                  scale={3}
+                  style={tintFilter && tintFilter !== 'none' ? { filter: tintFilter } : undefined}
+                />
                 {isConvoy && spec.convoy && (
                   <div className="relative flex items-end -ml-1">
                     {spec.convoy.length === 2 ? (

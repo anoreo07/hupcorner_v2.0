@@ -313,11 +313,23 @@ export function buildResolvedPayload(
         }
       : undefined;
 
+    const resolvedWishModal = event.scene.wishModal
+      ? {
+          ...event.scene.wishModal,
+          badgeLabel: interpolateEventText(event.scene.wishModal.badgeLabel, event.event_key, displayYear),
+          title: interpolateEventText(event.scene.wishModal.title, event.event_key, displayYear),
+          wishes: event.scene.wishModal.wishes.map((w) =>
+            interpolateEventText(w, event.event_key, displayYear)
+          ),
+        }
+      : undefined;
+
     resolvedScene = {
       ...event.scene,
       props,
       actors,
       mobileClockMascot,
+      wishModal: resolvedWishModal,
       emptyMascot:
         event.scene.useZodiacActor
           ? getZodiacSpriteName(effectiveLunarYear)
@@ -330,7 +342,9 @@ export function buildResolvedPayload(
       );
     }
 
-    if (event.scene.countdownOnDec31) {
+    if (event.scene.countdownMode === 'boxes') {
+      showDec31Countdown = vn.month === 12 || (vn.month === 1 && vn.day === 1);
+    } else if (event.scene.countdownOnDec31) {
       showDec31Countdown = vn.month === 12 && vn.day === 31;
     }
   }

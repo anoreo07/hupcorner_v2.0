@@ -15,6 +15,22 @@ export const SVG_SPRITE_DIMENSIONS: Record<string, { width: number; height: numb
   'sparkles-outline': { width: 9, height: 12 },
   'daisy-outline': { width: 11, height: 12 },
   'phoenix-flower': { width: 11, height: 11 },
+  // Hanoi New Year Eve custom pixel SVGs
+  'city-tile': { width: 160, height: 34 },
+  'thap-rua': { width: 44, height: 40 },
+  'khue-van-cac': { width: 36, height: 40 },
+  'cau-long-bien': { width: 48, height: 26 },
+  'party-hat': { width: 9, height: 9 },
+  'digit-0': { width: 12, height: 16 },
+  'digit-1': { width: 12, height: 16 },
+  'digit-2': { width: 12, height: 16 },
+  'digit-3': { width: 12, height: 16 },
+  'digit-4': { width: 12, height: 16 },
+  'digit-5': { width: 12, height: 16 },
+  'digit-6': { width: 12, height: 16 },
+  'digit-7': { width: 12, height: 16 },
+  'digit-8': { width: 12, height: 16 },
+  'digit-9': { width: 12, height: 16 },
 };
 
 const SVG_SPRITES = new Set([...Object.keys(SVG_SPRITE_DIMENSIONS), 'flag-vn']);
@@ -38,6 +54,9 @@ export const SPRITE_BOTTOM_TRIM_PX: Record<string, number> = {
   'glowing-star': 1,
   bicycle: 1,
   crab: 1,
+  trumpet: 2,
+  cake: 1,
+  bell: 1,
 };
 
 export function getSpriteBottomTrim(name: string): number {

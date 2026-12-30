@@ -161,6 +161,21 @@ export default function SeasonalCanvas({ falling, decor }: SeasonalCanvasProps) 
       particles.push(spawnParticle(true));
     }
 
+    // Celebrate boost for confetti-pixel during New Year midnight / welcome celebration
+    const onCelebrate = (e: Event) => {
+      if (falling.kind !== 'confetti-pixel') return;
+      const detail = (e as CustomEvent<{ mode?: 'full' | 'short' }>).detail;
+      const extra = detail?.mode === 'short' ? (isMobile ? 16 : 36) : isMobile ? 30 : 75;
+      const cap = isMobile ? 75 : 160;
+      for (let i = 0; i < extra && particles.length < cap; i++) {
+        const p = spawnParticle(false);
+        p.y = -Math.random() * 160;
+        p.vy *= 1.25;
+        particles.push(p);
+      }
+    };
+    window.addEventListener('hup-new-year-celebrate', onCelebrate);
+
     const drawParticle = (p: FallingParticle) => {
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.opacity);
@@ -262,6 +277,7 @@ export default function SeasonalCanvas({ falling, decor }: SeasonalCanvasProps) 
       cancelled = true;
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      window.removeEventListener('hup-new-year-celebrate', onCelebrate);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [falling, decor]);

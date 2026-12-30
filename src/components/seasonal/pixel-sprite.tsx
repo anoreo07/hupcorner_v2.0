@@ -6,7 +6,7 @@ import { getSpriteNativeSize, getSpriteSrc, isVectorSprite } from '@/lib/seasona
 interface PixelSpriteProps {
   name: string;
   /** Integer scale multiplier: PNGs scale 10px * scale; pixel SVGs scale native SVG px * scale */
-  scale?: 2 | 3 | 4;
+  scale?: 2 | 3 | 4 | 5;
   /** Optional override height for crisp vector flag-vn (exact 3:2 ratio maintained) */
   vectorHeight?: number;
   className?: string;
@@ -17,7 +17,7 @@ interface PixelSpriteProps {
 /**
  * Renders a local sprite from /event-sprites/ following strict pixel-art rules:
  * - Outlined/custom pixel SVGs: exact nativeWidth * scale x nativeHeight * scale, image-rendering: pixelated.
- * - SerenityOS 10px PNGs: integer heights (20px / 30px / 40px), width: auto, image-rendering: pixelated.
+ * - SerenityOS 10px PNGs: integer heights (20px / 30px / 40px / 50px), width: auto, image-rendering: pixelated.
  * - Vector flag-vn.svg: exact 3:2 aspect ratio, NEVER pixelated, NEVER flipped, NEVER distorted.
  */
 export function PixelSprite({

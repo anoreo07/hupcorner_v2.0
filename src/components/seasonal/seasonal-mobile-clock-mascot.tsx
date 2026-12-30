@@ -143,7 +143,12 @@ export function SeasonalMobileClockMascot() {
           }}
         >
           <div ref={flipRef}>
-            <div className={bounceClass}>
+            <div className={`relative ${bounceClass}`}>
+              {mascot.hat && (
+                <div className="absolute -top-[12px] left-[2px] pointer-events-none">
+                  <PixelSprite name={mascot.hat} scale={2} />
+                </div>
+              )}
               <PixelSprite name={mascot.sprite} scale={2} />
             </div>
           </div>

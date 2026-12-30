@@ -10,6 +10,8 @@ import {
   SeasonalClockGreeting,
 } from '@/components/seasonal/seasonal-clock-decor';
 import { SeasonalHeroFireworks } from '@/components/seasonal/seasonal-hero-fireworks';
+import { SeasonalHeroSkyline } from '@/components/seasonal/seasonal-hero-skyline';
+import { SeasonalEmptyMascot } from '@/components/seasonal/seasonal-empty-mascot';
 import { SeasonalMobileClockMascot } from '@/components/seasonal/seasonal-mobile-clock-mascot';
 import { useSeasonal } from '@/components/seasonal/seasonal-context';
 import { getVietnamDateParts } from '@/lib/seasonal/resolver';
@@ -82,11 +84,12 @@ export default function HomePageClient({
       )}
       {/* HERO SECTION — transparent over page background so falling particles stay strictly behind content */}
       <section ref={heroRef} className="border-b border-ink relative overflow-hidden">
+        <SeasonalHeroSkyline sectionRef={heroRef} clockRef={clockCardRef} />
         <SeasonalHeroFireworks sectionRef={heroRef} textRef={heroTextRef} clockRef={clockCardRef} />
-        <div className="arionear-container py-10 md:py-16 relative z-10">
+        <div className="arionear-container py-10 md:py-16 relative z-10 pointer-events-none">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 lg:gap-24">
             {/* Left: text */}
-            <div ref={heroTextRef} className="max-w-xl">
+            <div ref={heroTextRef} className="max-w-xl pointer-events-auto">
               <p className="label-red mb-5">CỔNG TRI THỨC HỌC THUẬT</p>
               <h1 className="page-heading mb-6">
                 Kho tàng <span className="italic">học thuật</span>
@@ -108,7 +111,7 @@ export default function HomePageClient({
             </div>
 
             {/* Right: Vietnam clock (reserved top headroom on mobile for perched seasonal mascot) */}
-            <div ref={clockCardRef} className="card p-8 self-start relative mt-9 md:mt-0">
+            <div ref={clockCardRef} className="card p-8 self-start relative mt-9 md:mt-0 pointer-events-auto">
               <SeasonalClockTopBorder />
               <SeasonalMobileClockMascot />
               <SeasonalClockCornerSprite />
@@ -148,7 +151,10 @@ export default function HomePageClient({
                 </div>
               ) : (
                 <div className="card p-14 md:p-16 min-h-[360px] flex-1 flex flex-col items-center justify-center text-center">
-                  <FileText size={40} strokeWidth={1.5} className="mx-auto text-ink-lighter/40 mb-3" />
+                  <SeasonalEmptyMascot
+                    className="mb-4"
+                    fallback={<FileText size={40} strokeWidth={1.5} className="mx-auto text-ink-lighter/40 mb-3" />}
+                  />
                   <p className="text-body text-ink-lighter">Chưa có tài liệu nổi bật.</p>
                 </div>
               )}
